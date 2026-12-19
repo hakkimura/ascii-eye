@@ -1,0 +1,10 @@
+# Local build artifacts / user data
+bin/
+obj/
+.vs/
+*.user
+*.suo
+config.ini
+presets.txt
+*.transcript.txt
+orange-eye.html
