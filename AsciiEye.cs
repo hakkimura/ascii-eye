@@ -358,7 +358,6 @@ namespace AsciiEyeApp
         public static int Fps = 30;
         public static bool FollowMouse = true;
         public static bool TaskbarTint = true;
-        public static bool Hand = false;
         public static double GazeRange = 1.0;
         public static bool WallpaperMode = true;
         public static bool English = false;
@@ -395,7 +394,6 @@ namespace AsciiEyeApp
                     else if (k == "irisize") { double d; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) IrisSize = Math.Max(0.7, Math.Min(1.5, d)); }
                     else if (k == "follow") FollowMouse = v != "0";
                     else if (k == "taskbar") TaskbarTint = v != "0";
-                    else if (k == "hand") Hand = v == "1";
                     else if (k == "gaze") { double d; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) GazeRange = Math.Max(0.5, Math.Min(1.6, d)); }
                     else if (k == "brightness") { double d; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) Brightness = Math.Max(0.6, Math.Min(1.5, d)); }
                     else if (k == "tilt") { double d; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) TiltDeg = Math.Max(0, Math.Min(20, d)); }
@@ -429,7 +427,6 @@ namespace AsciiEyeApp
                     "tilt=" + TiltDeg.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     "follow=" + (FollowMouse ? "1" : "0"),
                     "taskbar=" + (TaskbarTint ? "1" : "0"),
-                    "hand=" + (Hand ? "1" : "0"),
                     "gaze=" + GazeRange.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     "fps=" + Fps,
                     "smooth=" + Smooth.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -469,8 +466,6 @@ namespace AsciiEyeApp
                 }
                 else if (a == "--window" || a == "--preview") forceWindow = true;
                 else if (a == "--fullscreen") forceWindow = true;
-                else if (a == "--hand") State.Hand = true;
-                else if (a == "--eye") State.Hand = false;
             }
             State.WallpaperMode = !forceWindow;
             EyeContext ctx = new EyeContext();
@@ -528,7 +523,7 @@ namespace AsciiEyeApp
         ContextMenuStrip menu;
         Icon trayIcon;
         Bitmap trayBmp;
-        ToolStripMenuItem miPreview, miModeEye, miModeHand, miPause, miParticles, miScan, miHud, miAuto, miAutoStart, miExit;
+        ToolStripMenuItem miPreview, miPause, miParticles, miScan, miHud, miAuto, miAutoStart, miExit;
         ToolStripMenuItem[] miThemes = new ToolStripMenuItem[8];
         ToolStripMenuItem[] miEye = new ToolStripMenuItem[5];
         ToolStripMenuItem[] miPupil = new ToolStripMenuItem[5];
@@ -629,14 +624,6 @@ namespace AsciiEyeApp
             miPreview.Click += delegate { OpenSettings(); };
             menu.Items.Add(miPreview);
             menu.Items.Add(new ToolStripSeparator());
-            miModeEye = new ToolStripMenuItem(State.T("Вид: Глаз", "View: Eye"));
-            miModeHand = new ToolStripMenuItem(State.T("Вид: Ладонь с глазом", "View: Hand + eye"));
-            miModeEye.Click += delegate { State.Hand = false; State.Save(); RefreshTrayMode(); };
-            miModeHand.Click += delegate { State.Hand = true; State.Save(); RefreshTrayMode(); };
-            menu.Items.Add(miModeEye);
-            menu.Items.Add(miModeHand);
-            menu.Items.Add(new ToolStripSeparator());
-            RefreshTrayMode();
             miExit = new ToolStripMenuItem(State.T("Выход", "Exit"));
             miExit.Click += delegate { State.Save(); ExitThread(); };
             menu.Items.Add(miExit);
@@ -652,18 +639,9 @@ namespace AsciiEyeApp
             };
         }
 
-        void RefreshTrayMode()
-        {
-            try { if (miModeEye != null) miModeEye.Checked = !State.Hand; } catch { }
-            try { if (miModeHand != null) miModeHand.Checked = State.Hand; } catch { }
-        }
-
         public void RefreshLanguage()
         {
             try { if (miPreview != null) miPreview.Text = State.T("Настройки…", "Settings…"); } catch { }
-            try { if (miModeEye != null) miModeEye.Text = State.T("Вид: Глаз", "View: Eye"); } catch { }
-            try { if (miModeHand != null) miModeHand.Text = State.T("Вид: Ладонь с глазом", "View: Hand + eye"); } catch { }
-            try { RefreshTrayMode(); } catch { }
             try { if (miExit != null) miExit.Text = State.T("Выход", "Exit"); } catch { }
             try { if (tray != null) tray.Text = State.T("ASCII Eye — живые обои", "ASCII Eye — live wallpaper") + " · " + State.Author; } catch { }
         }
@@ -738,7 +716,7 @@ namespace AsciiEyeApp
 
         int syncedTheme = -1;
         bool syncedEnglish = false;
-        bool syncedScan, syncedHud, syncedTopMost, syncedTint, syncedHand = false;
+        bool syncedScan, syncedHud, syncedTopMost, syncedTint;
         Color tintApplied = Color.Empty;
         bool tintLight;
         double syncedDensity = -1, syncedEye = -1;
@@ -1354,7 +1332,6 @@ namespace AsciiEyeApp
                 else { tintApplied = Color.Empty; tintLight = false; TaskbarTint.Restore(); }
             }
             if (syncedScan != State.Scanlines) { syncedScan = State.Scanlines; BuildBackground(true); }
-            if (syncedHand != State.Hand) { syncedHand = State.Hand; hudDirty = true; }
             if (Math.Abs(syncedEye - State.EyeSize) > 1e-6) { syncedEye = State.EyeSize; RebuildLayout(); }
             if (syncedHud != State.ShowHud) { syncedHud = State.ShowHud; hudDirty = true; }
             if (Math.Abs(syncedDensity - State.Density) > 1e-6) { syncedDensity = State.Density; RebuildLayout(); }
@@ -1643,120 +1620,10 @@ namespace AsciiEyeApp
             return v;
         }
 
-        static double SdRoundBox(double x, double y, double cx, double cy, double hx, double hy, double r)
-        {
-            double qx = Math.Abs(x - cx) - (hx - r);
-            double qy = Math.Abs(y - cy) - (hy - r);
-            double ax = Math.Max(qx, 0), ay = Math.Max(qy, 0);
-            return Math.Sqrt(ax * ax + ay * ay) + Math.Min(Math.Max(qx, qy), 0) - r;
-        }
-
-        static double SdCapsule(double x, double y, double ax, double ay, double bx, double by, double r1, double r2)
-        {
-            double pax = x - ax, pay = y - ay;
-            double bax = bx - ax, bay = by - ay;
-            double h = (pax * bax + pay * bay) / (bax * bax + bay * bay);
-            if (h < 0) h = 0; else if (h > 1) h = 1;
-            double dx = pax - bax * h, dy = pay - bay * h;
-            return Math.Sqrt(dx * dx + dy * dy) - (r1 + (r2 - r1) * h);
-        }
-
-        static double SdHand(double x, double y)
-        {
-            double d = SdRoundBox(x, y, 0.0, 0.04, 0.48, 0.44, 0.20);
-            d = Math.Min(d, SdRoundBox(x, y, 0.0, 0.78, 0.29, 0.45, 0.10));
-            d = Math.Min(d, SdCapsule(x, y, -0.32, -0.29, -0.39, -1.04, 0.095, 0.080));
-            d = Math.Min(d, SdCapsule(x, y, -0.105, -0.35, -0.13, -1.22, 0.100, 0.084));
-            d = Math.Min(d, SdCapsule(x, y, 0.105, -0.33, 0.13, -1.13, 0.096, 0.082));
-            d = Math.Min(d, SdCapsule(x, y, 0.31, -0.25, 0.39, -0.86, 0.084, 0.072));
-            d = Math.Min(d, SdCapsule(x, y, -0.36, 0.24, -0.68, 0.06, 0.120, 0.105));
-            d = Math.Min(d, SdCapsule(x, y, -0.68, 0.06, -0.96, -0.20, 0.105, 0.088));
-            return d;
-        }
-
-        static double HandJoint(double x, double y, double ax, double ay, double bx, double by, double r1, double r2, double t0, double w)
-        {
-            double pax = x - ax, pay = y - ay;
-            double bax = bx - ax, bay = by - ay;
-            double h = (pax * bax + pay * bay) / (bax * bax + bay * bay);
-            if (h < 0 || h > 1) return 0;
-            double dx = pax - bax * h, dy = pay - bay * h;
-            double dist = Math.Sqrt(dx * dx + dy * dy);
-            double rt = r1 + (r2 - r1) * h;
-            if (dist > rt * 0.92) return 0;
-            double e = Math.Abs(h - t0);
-            if (e > w * 2.2) return 0;
-            double line = Math.Exp(-(e * e) / (w * w));
-            double q = dist / (rt * 0.92);
-            double across = Math.Sqrt(Math.Max(0, 1 - q * q));
-            return line * across;
-        }
-
-        double HandValue(double x, double y, double hash)
-        {
-            double d = SdHand(x, y);
-            if (d > 0) return 0;
-            double eps = 0.003;
-            double gx = (SdHand(x + eps, y) - SdHand(x - eps, y)) / (2 * eps);
-            double gy = (SdHand(x, y + eps) - SdHand(x, y - eps)) / (2 * eps);
-            double gl = Math.Sqrt(gx * gx + gy * gy);
-            if (gl > 0.0001) { gx /= gl; gy /= gl; }
-            double depth = Clamp(-d / 0.14, 0, 1);
-            double lit = gx * (-0.45) + gy * (-0.65);
-            double b = 0.12 + 0.06 * depth + 0.13 * lit;
-            b += 0.020 * Math.Sin((x * 0.95 - y * 0.64) * 42.0 + Math.Sin(y * 19.0) * 1.2);
-            double edge = 1 - Smooth(Clamp(-d / 0.032, 0, 1));
-            b = Math.Max(b, 0.95 * Math.Pow(edge, 1.15));
-            double echoD = -d - 0.078;
-            double echo = Math.Exp(-(echoD * echoD) / (0.015 * 0.015));
-            b = Math.Max(b, 0.44 * echo);
-            double palmD = SdRoundBox(x, y, 0.0, 0.04, 0.48, 0.44, 0.20);
-            if (palmD < -0.025)
-            {
-                double yh = -0.27 + 0.040 * Math.Sin((x + 0.42) * 6.5);
-                b = Math.Max(b, 0.38 * Band(y, yh, 0.020));
-                double yhd = 0.20 + 0.050 * Math.Sin((x + 0.2) * 4.5) - 0.12 * x;
-                b = Math.Max(b, 0.33 * Band(y, yhd, 0.020));
-                double ex = (x + 0.10) / 0.50, ey = (y - 0.08) / 0.62;
-                double er = Math.Sqrt(ex * ex + ey * ey);
-                double life = Band(er, 0.86, 0.05) * (x < 0.0 ? 0.34 : 0.14);
-                b = Math.Max(b, life);
-            }
-            double cr = 0;
-            cr = Math.Max(cr, HandJoint(x, y, -0.32, -0.29, -0.39, -1.04, 0.095, 0.080, 0.56, 0.020));
-            cr = Math.Max(cr, 0.75 * HandJoint(x, y, -0.32, -0.29, -0.39, -1.04, 0.095, 0.080, 0.87, 0.032));
-            cr = Math.Max(cr, HandJoint(x, y, -0.105, -0.35, -0.13, -1.22, 0.100, 0.084, 0.56, 0.020));
-            cr = Math.Max(cr, 0.75 * HandJoint(x, y, -0.105, -0.35, -0.13, -1.22, 0.100, 0.084, 0.87, 0.032));
-            cr = Math.Max(cr, HandJoint(x, y, 0.105, -0.33, 0.13, -1.13, 0.096, 0.082, 0.56, 0.020));
-            cr = Math.Max(cr, 0.75 * HandJoint(x, y, 0.105, -0.33, 0.13, -1.13, 0.096, 0.082, 0.87, 0.032));
-            cr = Math.Max(cr, HandJoint(x, y, 0.31, -0.25, 0.39, -0.86, 0.084, 0.072, 0.56, 0.020));
-            cr = Math.Max(cr, 0.75 * HandJoint(x, y, 0.31, -0.25, 0.39, -0.86, 0.084, 0.072, 0.86, 0.032));
-            cr = Math.Max(cr, HandJoint(x, y, -0.68, 0.06, -0.96, -0.20, 0.105, 0.088, 0.62, 0.020));
-            if (cr > 0.02) b = Math.Max(b, 0.25 + 0.42 * cr);
-            b += (hash - 0.5) * 0.045;
-            if (b < 0.03) b = 0.03;
-            if (b > 1) b = 1;
-            return b;
-        }
-
         void DrawEyeBuffer()
         {
             Theme th = Current;
-            bool handMode = State.Hand;
-            double handS = 0;
-            double cx, cy, R;
-            if (handMode)
-            {
-                handS = Math.Min(H * 0.36, W * 0.36);
-                if (handS < 40) handS = 40;
-                cx = W * 0.5;
-                cy = H * 0.5 + 0.035 * handS;
-                R = Math.Min(handS * 0.355 * State.EyeSize, handS * 0.44);
-            }
-            else
-            {
-                cx = eye.Cx; cy = eye.Cy; R = eye.R;
-            }
+            double cx = eye.Cx, cy = eye.Cy, R = eye.R;
             double gx = Clamp(gazeX + Math.Sin(clock * 0.77) * 0.010 + Math.Sin(clock * 2.1) * 0.004, -1, 1);
             double gy = Clamp(gazeY + Math.Cos(clock * 0.63) * 0.008 + Math.Sin(clock * 1.9) * 0.003, -1, 1);
             double RI = 0.56 * State.IrisSize;
@@ -1782,13 +1649,6 @@ namespace AsciiEyeApp
             int c1 = Math.Min(cols - 1, (int)Math.Ceiling((cx + extX * R - offX) / cellW));
             int r0 = Math.Max(0, (int)Math.Floor((cy - extY * R - offY) / cellH));
             int r1 = Math.Min(rows - 1, (int)Math.Ceiling((cy + extY * R - offY) / cellH));
-            if (handMode)
-            {
-                c0 = Math.Max(0, Math.Min(c0, (int)Math.Floor((cx - 1.20 * handS - offX) / cellW)));
-                c1 = Math.Min(cols - 1, Math.Max(c1, (int)Math.Ceiling((cx + 0.56 * handS - offX) / cellW)));
-                r0 = Math.Max(0, Math.Min(r0, (int)Math.Floor((cy - 1.36 * handS - offY) / cellH)));
-                r1 = Math.Min(rows - 1, Math.Max(r1, (int)Math.Ceiling((cy + 1.30 * handS - offY) / cellH)));
-            }
 
             for (int c = c0; c <= c1; c++)
             {
@@ -1803,7 +1663,6 @@ namespace AsciiEyeApp
                     double b = 0;
                     bool eyeInterior = false;
                     bool irisZone = false;
-                    bool handCell = false;
 
                     double x = u * cosT - v * sinT;
                     double y = u * sinT + v * cosT;
@@ -1911,31 +1770,13 @@ namespace AsciiEyeApp
                         }
                     }
 
-                    if (handMode && !eyeInterior && b <= 0.0001)
-                    {
-                        double hxv = (px - cx) / handS;
-                        double hyv = (py - cy) / handS;
-                        double hv = HandValue(hxv, hyv, hash);
-                        if (hv > 0)
-                        {
-                            double ed = Math.Sqrt(u * u + v * v);
-                            double halo = 0.12 + 0.88 * Smooth(Clamp((ed - 1.02) / 0.42, 0, 1));
-                            hv *= halo;
-                            if (hv >= 0.03) { b = hv; handCell = true; }
-                        }
-                    }
-
-                    if (th.Ring)
+                    if (th.Ring && b < 0.085)
                     {
                         double rv = RingValue(u, v, ringAngle, th.RingStyle);
-                        if (rv > 0.02)
-                        {
-                            double rb = handMode ? Math.Min(1.0, 0.58 + rv * 0.42) : 0.085 + rv * 0.22;
-                            if (rb > b) { b = rb; if (handMode) handCell = true; }
-                        }
+                        if (rv > 0.02) b = Math.Max(b, 0.085 + rv * 0.22);
                     }
 
-                    if (th.LightBg && !handCell && b > 0) b = 1.0 - b;
+                    if (th.LightBg && b > 0) b = 1.0 - b;
                     b *= State.Brightness;
                     if (b >= 0.045) { if (eyeInterior && !irisZone) EmitCellAnimated(c, r, b, hash); else EmitCell(c, r, b, hash); }
                 }
