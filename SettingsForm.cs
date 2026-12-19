@@ -33,8 +33,8 @@ namespace AsciiEyeApp
 
         BufferedPanel page;
         Label lblHead, lblSub;
-        Panel pMode, pTheme, pSize, pLook, pSmooth, pBeh, pPre;
-        Button bModeEye, bModeHand, bWall, bExit, bApply, bClose, bApplyP, bUpdateP, bReset, bSaveP, bDeleteP, bLangRu, bLangEn;
+        Panel pTheme, pSize, pLook, pSmooth, pBeh, pPre;
+        Button bWall, bExit, bApply, bClose, bApplyP, bUpdateP, bReset, bSaveP, bDeleteP, bLangRu, bLangEn;
         Label lAuthor;
         readonly Dictionary<Panel, Label> secTitles = new Dictionary<Panel, Label>();
         sealed class SliderRow { public int Py; public int Idx; public Label Cap, Val; public TrackBar Tb; public Button Rst; }
@@ -44,7 +44,7 @@ namespace AsciiEyeApp
         readonly Dictionary<Control, bool> autoSizeMap = new Dictionary<Control, bool>();
         readonly Dictionary<string, Font> fontCache = new Dictionary<string, Font>();
         bool layingOut;
-        const int DESIGN_W = 1000, DESIGN_H = 624;
+        const int DESIGN_W = 1000, DESIGN_H = 578;
 
         sealed class BufferedPanel : Panel
         {
@@ -86,7 +86,7 @@ namespace AsciiEyeApp
             ForeColor = textC;
             Font = new Font("Segoe UI", 9.5f);
             AutoScroll = false;
-            ClientSize = new Size(880, 552);
+            ClientSize = new Size(880, 510);
 
             try { this.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { iconBmp = IconFactory.DrawEye(32); this.Icon = Icon.FromHandle(iconBmp.GetHicon()); }
 
@@ -122,12 +122,6 @@ namespace AsciiEyeApp
             lAuthor.Font = new Font("Segoe UI", 8.5f);
             lAuthor.Text = State.T("АВТОР · ", "AUTHOR · ") + State.Author;
             page.Controls.Add(lAuthor);
-
-            pMode = Section("ВИД ОБОЕВ", 42);
-            bModeEye = MakeBtn(pMode, "ГЛАЗ", 0, 0, 220, 26);
-            bModeHand = MakeBtn(pMode, "ЛАДОНЬ С ГЛАЗОМ", 0, 0, 300, 26);
-            bModeEye.Click += delegate { State.Hand = false; State.Save(); RefreshUi(); };
-            bModeHand.Click += delegate { State.Hand = true; State.Save(); RefreshUi(); };
 
             pTheme = Section("ТЕМА", 102);
             for (int i = 0; i < 8; i++)
@@ -293,18 +287,14 @@ namespace AsciiEyeApp
             bLangEn.SetBounds(906, 12, 78, 28);
             lAuthor.SetBounds(640, 42, 344, 18);
             int y0 = 62;
-            pMode.SetBounds(leftX, y0, totalW, 42);
-            bModeEye.SetBounds(170, 8, 220, 26);
-            bModeHand.SetBounds(398, 8, 300, 26);
-            int y1 = y0 + 50;
 
-            pTheme.SetBounds(leftX, y1, colW, 102);
-            pSize.SetBounds(leftX, y1 + 110, colW, 200);
-            pLook.SetBounds(leftX, y1 + 318, colW, 98);
+            pTheme.SetBounds(leftX, y0, colW, 102);
+            pSize.SetBounds(leftX, y0 + 110, colW, 200);
+            pLook.SetBounds(leftX, y0 + 318, colW, 98);
 
-            pSmooth.SetBounds(rightX, y1, colW, 132);
-            pBeh.SetBounds(rightX, y1 + 140, colW, 168);
-            pPre.SetBounds(rightX, y1 + 316, colW, 100);
+            pSmooth.SetBounds(rightX, y0, colW, 132);
+            pBeh.SetBounds(rightX, y0 + 140, colW, 168);
+            pPre.SetBounds(rightX, y0 + 316, colW, 100);
 
             int tColW = (colW - 24 - 18) / 4;
             for (int i = 0; i < 8; i++)
@@ -340,7 +330,7 @@ namespace AsciiEyeApp
                 r.Tb.SetBounds(tbX, r.Py - 4, tbW, 30);
             }
 
-            int fy = y1 + 416 + 4;
+            int fy = y0 + 416 + 4;
             int btnW = (totalW - 8) / 2;
             int rightBtnX = 16 + btnW + 8;
             bWall.SetBounds(16, fy, btnW, 40); bExit.SetBounds(rightBtnX, fy, btnW, 40); fy += 44;
@@ -506,9 +496,6 @@ namespace AsciiEyeApp
             lblHead.Text = State.T("НАСТРОЙКИ ГЛАЗА", "EYE SETTINGS");
             lblSub.Text = State.T("Меняй любой параметр — изменения сразу применяются на обоях", "Change any parameter — changes apply to the wallpaper immediately");
             lAuthor.Text = State.T("АВТОР · ", "AUTHOR · ") + State.Author;
-            if (secTitles.ContainsKey(pMode)) secTitles[pMode].Text = State.T("ВИД ОБОЕВ", "WALLPAPER MODE");
-            bModeEye.Text = State.T("ГЛАЗ", "EYE");
-            bModeHand.Text = State.T("ЛАДОНЬ С ГЛАЗОМ", "HAND + EYE");
             if (secTitles.ContainsKey(pTheme)) secTitles[pTheme].Text = State.T("ТЕМА", "THEME");
             if (secTitles.ContainsKey(pSize)) secTitles[pSize].Text = State.T("РАЗМЕРЫ И ФОРМА", "SIZE & SHAPE");
             if (secTitles.ContainsKey(pLook)) secTitles[pLook].Text = State.T("КАРТИНКА", "IMAGE");
@@ -586,13 +573,6 @@ namespace AsciiEyeApp
             cbFollow.Checked = State.FollowMouse; cbAuto.Checked = State.AutoSaccade; cbPart.Checked = State.Particles;
             cbScan.Checked = State.Scanlines; cbHud.Checked = State.ShowHud; cbPause.Checked = State.Paused; cbTop.Checked = State.TopMost; cbTint.Checked = State.TaskbarTint;
             cbStart.Checked = State.Ctx != null && State.Ctx.IsAutoStart();
-            bool handOn = State.Hand;
-            bModeEye.BackColor = !handOn ? Color.FromArgb(42, 42, 48) : card;
-            bModeEye.FlatAppearance.BorderColor = !handOn ? accent : cardBorder;
-            bModeEye.FlatAppearance.BorderSize = !handOn ? 2 : 1;
-            bModeHand.BackColor = handOn ? Color.FromArgb(42, 42, 48) : card;
-            bModeHand.FlatAppearance.BorderColor = handOn ? accent : cardBorder;
-            bModeHand.FlatAppearance.BorderSize = handOn ? 2 : 1;
             for (int i = 0; i < 8; i++)
             {
                 bool on = State.ThemeIdx == i;
@@ -619,7 +599,7 @@ namespace AsciiEyeApp
 
         static string PresetLine(string name)
         {
-            return name + "|" + State.ThemeIdx + "|" + Inv(State.EyeSize) + "|" + Inv(State.IrisSize) + "|" + Inv(State.PupilSize) + "|" + Inv(State.Density) + "|" + Inv(State.Brightness) + "|" + Inv(State.TiltDeg) + "|" + (State.Particles ? 1 : 0) + "|" + (State.Scanlines ? 1 : 0) + "|" + (State.ShowHud ? 1 : 0) + "|" + (State.AutoSaccade ? 1 : 0) + "|" + (State.FollowMouse ? 1 : 0) + "|" + State.Fps + "|" + Inv(State.Smooth) + "|" + Inv(State.BlinkIntensity) + "|" + (State.Hand ? 1 : 0);
+            return name + "|" + State.ThemeIdx + "|" + Inv(State.EyeSize) + "|" + Inv(State.IrisSize) + "|" + Inv(State.PupilSize) + "|" + Inv(State.Density) + "|" + Inv(State.Brightness) + "|" + Inv(State.TiltDeg) + "|" + (State.Particles ? 1 : 0) + "|" + (State.Scanlines ? 1 : 0) + "|" + (State.ShowHud ? 1 : 0) + "|" + (State.AutoSaccade ? 1 : 0) + "|" + (State.FollowMouse ? 1 : 0) + "|" + State.Fps + "|" + Inv(State.Smooth) + "|" + Inv(State.BlinkIntensity);
         }
 
         void LoadPresetNames()
@@ -728,7 +708,6 @@ namespace AsciiEyeApp
                     {
                         if (double.TryParse(f[15], System.Globalization.NumberStyles.Float, inv, out dd)) State.BlinkIntensity = Math.Max(0, Math.Min(2.0, dd));
                     }
-                    if (f.Length >= 17) State.Hand = f[16] == "1";
                     State.Save(); RefreshUi(); txtPreset.Text = name; SetPresetStatus(State.T("Применено: ", "Applied: ") + name); break;
                 }
             }
