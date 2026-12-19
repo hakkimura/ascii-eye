@@ -3,7 +3,6 @@
 **Author: HakkiMura**
 
 ![ASCII Eye preview](docs/preview.png)
-![Hand + Eye wallpaper](docs/preview-hand.png)
 
 A small Windows desktop app that turns a live, animated ASCII eye into your desktop wallpaper (behind the icons). The eye follows the mouse, blinks, reacts to clicks and sits in the tray with a compact settings window.
 
@@ -11,7 +10,6 @@ A small Windows desktop app that turns a live, animated ASCII eye into your desk
 
 ## Features / Возможности
 
-- Two wallpaper modes / два вида обоев: classic **Eye / Глаз** and **Hand + Eye / Ладонь с глазом** — a detailed geometric ASCII palm with the live eye in its centre (all themes and settings apply to both).
 - 8 themes / 8 тем: **Ice / Ледяной**, **Orange / Оранжевый**, **Pink / Розовый**, **Hacker / Хакер**, **Scarlet / Алый**, **Amethyst / Аметист**, **Black / Чёрный**, **White / Белый** (black ink eye on a white wallpaper).
 - Detailed eye: textured iris (fibres, crypts, collarette, limbal ring), eyelid folds, lash line, specular highlights and side shading.
 - Follows the mouse, auto saccades, blinking, click reactions, gaze smoothing, FPS and blink-rate sliders.
@@ -19,7 +17,7 @@ A small Windows desktop app that turns a live, animated ASCII eye into your desk
 - RU / ENG interface (switch in the top-right corner of the settings window, saved in `config.ini`).
 - Taskbar tint matches the theme background (light taskbar for the White theme); restored on exit.
 - Your previous wallpaper is saved at startup and restored when the app exits.
-- Fixed-size settings window (880×552), tray icon, autostart option; wallpaper mode switch in settings and in the tray menu.
+- Responsive fixed-size settings window (880×510), tray icon, autostart option.
 
 ## Download / Запуск
 
