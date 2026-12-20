@@ -33,8 +33,9 @@ namespace AsciiEyeApp
 
         BufferedPanel page;
         Label lblHead, lblSub;
-        Panel pTheme, pSize, pLook, pSmooth, pBeh, pPre;
-        Button bWall, bExit, bApply, bClose, bApplyP, bUpdateP, bReset, bSaveP, bDeleteP, bLangRu, bLangEn;
+        Panel pTheme, pSize, pLook, pSmooth, pBeh, pPre, pPhoto;
+        Button bWall, bExit, bApply, bClose, bApplyP, bUpdateP, bReset, bSaveP, bDeleteP, bLangRu, bLangEn, bPhotoLoad, bPhotoClear;
+        Label lPhotoInfo;
         Label lAuthor;
         readonly Dictionary<Panel, Label> secTitles = new Dictionary<Panel, Label>();
         sealed class SliderRow { public int Py; public int Idx; public Label Cap, Val; public TrackBar Tb; public Button Rst; }
@@ -44,7 +45,7 @@ namespace AsciiEyeApp
         readonly Dictionary<Control, bool> autoSizeMap = new Dictionary<Control, bool>();
         readonly Dictionary<string, Font> fontCache = new Dictionary<string, Font>();
         bool layingOut;
-        const int DESIGN_W = 1000, DESIGN_H = 578;
+        const int DESIGN_W = 1000, DESIGN_H = 650;
 
         sealed class BufferedPanel : Panel
         {
@@ -86,7 +87,7 @@ namespace AsciiEyeApp
             ForeColor = textC;
             Font = new Font("Segoe UI", 9.5f);
             AutoScroll = false;
-            ClientSize = new Size(880, 510);
+            ClientSize = new Size(880, 574);
 
             try { this.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { iconBmp = IconFactory.DrawEye(32); this.Icon = Icon.FromHandle(iconBmp.GetHicon()); }
 
@@ -167,6 +168,20 @@ namespace AsciiEyeApp
             cbTop = AddCheck(pBeh, "Поверх всех окон", 18, 111);
             cbStart = AddCheck(pBeh, "Запуск с Windows", 296, 111);
             cbTint = AddCheck(pBeh, "Панель задач под тему", 18, 138);
+
+            pPhoto = Section("СВОИ ФОТО — ASCII-ОБОИ", 62);
+            bPhotoLoad = MakeBtn(pPhoto, "ЗАГРУЗИТЬ ФОТО", 0, 0, 190, 28);
+            bPhotoClear = MakeBtn(pPhoto, "УБРАТЬ ФОТО", 0, 0, 150, 28);
+            lPhotoInfo = new Label();
+            lPhotoInfo.AutoSize = false;
+            lPhotoInfo.AutoEllipsis = true;
+            lPhotoInfo.ForeColor = dimC;
+            lPhotoInfo.Font = new Font("Segoe UI", 9f);
+            lPhotoInfo.TextAlign = ContentAlignment.MiddleLeft;
+            lPhotoInfo.Text = "";
+            pPhoto.Controls.Add(lPhotoInfo);
+            bPhotoLoad.Click += delegate { PickPhoto(); };
+            bPhotoClear.Click += delegate { ClearPhoto(); };
 
             pPre = Section("ПРЕСЕТЫ И СБРОС", 100);
             cbPreset = new ComboBox();
@@ -296,6 +311,11 @@ namespace AsciiEyeApp
             pBeh.SetBounds(rightX, y0 + 140, colW, 168);
             pPre.SetBounds(rightX, y0 + 316, colW, 100);
 
+            pPhoto.SetBounds(leftX, y0 + 424, totalW, 62);
+            bPhotoLoad.SetBounds(16, 26, 190, 28);
+            bPhotoClear.SetBounds(totalW - 16 - 150, 26, 150, 28);
+            lPhotoInfo.SetBounds(218, 27, totalW - 218 - 16 - 150 - 10, 26);
+
             int tColW = (colW - 24 - 18) / 4;
             for (int i = 0; i < 8; i++)
                 tBtns[i].SetBounds(12 + (i % 4) * (tColW + 6), 30 + (i / 4) * 34, tColW, 30);
@@ -330,7 +350,7 @@ namespace AsciiEyeApp
                 r.Tb.SetBounds(tbX, r.Py - 4, tbW, 30);
             }
 
-            int fy = y0 + 416 + 4;
+            int fy = y0 + 424 + 62 + 8;
             int btnW = (totalW - 8) / 2;
             int rightBtnX = 16 + btnW + 8;
             bWall.SetBounds(16, fy, btnW, 40); bExit.SetBounds(rightBtnX, fy, btnW, 40); fy += 44;
@@ -502,6 +522,9 @@ namespace AsciiEyeApp
             if (secTitles.ContainsKey(pSmooth)) secTitles[pSmooth].Text = State.T("ДВИЖЕНИЕ И ПЛАВНОСТЬ", "MOTION & SMOOTHNESS");
             if (secTitles.ContainsKey(pBeh)) secTitles[pBeh].Text = State.T("ПОВЕДЕНИЕ", "BEHAVIOR");
             if (secTitles.ContainsKey(pPre)) secTitles[pPre].Text = State.T("ПРЕСЕТЫ И СБРОС", "PRESETS & RESET");
+            if (secTitles.ContainsKey(pPhoto)) secTitles[pPhoto].Text = State.T("СВОИ ФОТО — ASCII-ОБОИ", "MY PHOTO — ASCII WALLPAPER");
+            bPhotoLoad.Text = State.T("ЗАГРУЗИТЬ ФОТО", "UPLOAD PHOTO");
+            bPhotoClear.Text = State.T("УБРАТЬ ФОТО", "REMOVE PHOTO");
             foreach (SliderRow r in sliderRows)
             {
                 if (r.Idx >= 0 && r.Idx < CapRu.Length) r.Cap.Text = State.English ? CapEn[r.Idx] : CapRu[r.Idx];
@@ -553,6 +576,43 @@ namespace AsciiEyeApp
 
         void SetTheme(int k) { State.ThemeIdx = k; State.Save(); RefreshUi(); }
 
+        void PickPhoto()
+        {
+            try
+            {
+                using (OpenFileDialog dlg = new OpenFileDialog())
+                {
+                    dlg.Title = State.T("Выберите фотографию для ASCII-обоев", "Choose a photo for ASCII wallpaper");
+                    dlg.Filter = State.T("Изображения", "Images") + "|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff|" + State.T("Все файлы", "All files") + "|*.*";
+                    dlg.Multiselect = false;
+                    dlg.CheckFileExists = true;
+                    dlg.RestoreDirectory = true;
+                    if (!string.IsNullOrEmpty(State.PhotoPath) && System.IO.File.Exists(State.PhotoPath))
+                    {
+                        string dir = System.IO.Path.GetDirectoryName(State.PhotoPath);
+                        if (!string.IsNullOrEmpty(dir) && System.IO.Directory.Exists(dir)) dlg.InitialDirectory = dir;
+                    }
+                    if (dlg.ShowDialog() == DialogResult.OK)
+                    {
+                        State.PhotoPath = dlg.FileName;
+                        State.Save();
+                        RefreshUi();
+                    }
+                }
+            }
+            catch { }
+        }
+
+        void ClearPhoto()
+        {
+            if (!string.IsNullOrEmpty(State.PhotoPath))
+            {
+                State.PhotoPath = "";
+                State.Save();
+                RefreshUi();
+            }
+        }
+
         void RefreshUi()
         {
             loading = true;
@@ -573,6 +633,25 @@ namespace AsciiEyeApp
             cbFollow.Checked = State.FollowMouse; cbAuto.Checked = State.AutoSaccade; cbPart.Checked = State.Particles;
             cbScan.Checked = State.Scanlines; cbHud.Checked = State.ShowHud; cbPause.Checked = State.Paused; cbTop.Checked = State.TopMost; cbTint.Checked = State.TaskbarTint;
             cbStart.Checked = State.Ctx != null && State.Ctx.IsAutoStart();
+            string photoPath = State.PhotoPath ?? "";
+            bool hasPhoto = photoPath.Length > 0;
+            bool photoExists = hasPhoto && System.IO.File.Exists(photoPath);
+            bPhotoClear.Enabled = hasPhoto;
+            if (!hasPhoto)
+            {
+                lPhotoInfo.Text = State.T("Фото не выбрано — на обоях классический глаз", "No photo selected — classic eye wallpaper");
+                lPhotoInfo.ForeColor = dimC;
+            }
+            else if (!photoExists)
+            {
+                lPhotoInfo.Text = State.T("Файл не найден: ", "File not found: ") + System.IO.Path.GetFileName(photoPath);
+                lPhotoInfo.ForeColor = Color.FromArgb(230, 150, 150);
+            }
+            else
+            {
+                lPhotoInfo.Text = State.T("На обоях: ", "Wallpaper: ") + System.IO.Path.GetFileName(photoPath);
+                lPhotoInfo.ForeColor = accent;
+            }
             for (int i = 0; i < 8; i++)
             {
                 bool on = State.ThemeIdx == i;
