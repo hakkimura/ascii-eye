@@ -15,6 +15,7 @@ namespace AsciiEyeApp
     static class Native
     {
         [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
@@ -27,6 +28,47 @@ namespace AsciiEyeApp
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int cmd);
         [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
         [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
+        [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)] static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)] static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)] static extern int SetWindowLong32(IntPtr hWnd, int nIndex, int dwNewLong);
+        public static int GetWindowLong(IntPtr hWnd, int nIndex)
+        {
+            return IntPtr.Size == 8 ? unchecked((int)GetWindowLongPtr64(hWnd, nIndex).ToInt64()) : GetWindowLong32(hWnd, nIndex);
+        }
+        public static void SetWindowLong(IntPtr hWnd, int nIndex, int value)
+        {
+            if (IntPtr.Size == 8) SetWindowLongPtr64(hWnd, nIndex, new IntPtr(value));
+            else SetWindowLong32(hWnd, nIndex, value);
+        }
+        public static void EnableDpiAwareness()
+        {
+            try { if (SetProcessDpiAwarenessContext(new IntPtr(-4))) return; } catch { }
+            try { SetProcessDPIAware(); } catch { }
+        }
+
+        public static bool ForceCompat = false;
+
+        public static bool IsWindows11()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", false))
+                {
+                    if (k != null)
+                    {
+                        object v = k.GetValue("CurrentBuildNumber");
+                        int build;
+                        if (v != null && int.TryParse(v.ToString(), out build) && build >= 22000) return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder sb, int max);
         public struct POINT { public int X, Y; }
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -48,31 +90,89 @@ namespace AsciiEyeApp
             public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant;
         }
 
-        public static IntPtr FindWorkerW()
+        static bool CoversPrimaryScreen(IntPtr h, long screenArea)
         {
+            RECT r;
+            if (!GetWindowRect(h, out r)) return false;
+            long w = r.Right - r.Left, hh = r.Bottom - r.Top;
+            if (w <= 0 || hh <= 0) return false;
+            return w * hh >= screenArea * 3 / 4;
+        }
+
+        public static IntPtr FindWallpaperHost(out bool viaProgman)
+        {
+            viaProgman = false;
             IntPtr progman = FindWindow("Progman", null);
             IntPtr res;
             if (progman != IntPtr.Zero)
             {
-                SendMessageTimeout(progman, 0x052C, new IntPtr(0xD), new IntPtr(0x1), 0, 1000, out res);
-                System.Threading.Thread.Sleep(80);
+                SendMessageTimeout(progman, 0x052C, new IntPtr(0xD), new IntPtr(0x1), 0x0002, 1000, out res);
+                System.Threading.Thread.Sleep(100);
+                SendMessageTimeout(progman, 0x052C, IntPtr.Zero, IntPtr.Zero, 0x0002, 800, out res);
+                System.Threading.Thread.Sleep(100);
             }
-            IntPtr workerw = IntPtr.Zero;
+
+            List<IntPtr> workers = new List<IntPtr>();
+            IntPtr firstWorkerWithDef = IntPtr.Zero;
             EnumWindowsProc cb = delegate(IntPtr h, IntPtr l)
             {
-                IntPtr def = FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null);
-                if (def != IntPtr.Zero) workerw = FindWindowEx(IntPtr.Zero, h, "WorkerW", null);
+                System.Text.StringBuilder sb = new System.Text.StringBuilder(64);
+                GetClassName(h, sb, 64);
+                string cls = sb.ToString();
+                if (cls == "WorkerW")
+                {
+                    workers.Add(h);
+                    if (firstWorkerWithDef == IntPtr.Zero && FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
+                        firstWorkerWithDef = h;
+                }
                 return true;
             };
             EnumWindows(cb, IntPtr.Zero);
-            if (workerw == IntPtr.Zero && progman != IntPtr.Zero)
+
+            int sw = GetSystemMetrics(0), sh = GetSystemMetrics(1);
+            long screenArea = (long)Math.Max(1, sw) * Math.Max(1, sh);
+
+            // Classic Windows 10/11 layout: a WorkerW hosting SHELLDLL_DefView (icons),
+            // with a plain WorkerW directly behind it that hosts the wallpaper.
+            if (firstWorkerWithDef != IntPtr.Zero)
             {
-                SendMessageTimeout(progman, 0x052C, IntPtr.Zero, IntPtr.Zero, 0, 1000, out res);
-                System.Threading.Thread.Sleep(80);
-                EnumWindows(cb, IntPtr.Zero);
+                IntPtr behind = FindWindowEx(IntPtr.Zero, firstWorkerWithDef, "WorkerW", null);
+                if (behind != IntPtr.Zero && behind != firstWorkerWithDef && CoversPrimaryScreen(behind, screenArea)) return behind;
+                int idx = workers.IndexOf(firstWorkerWithDef);
+                for (int i = idx + 1; i < workers.Count; i++)
+                    if (CoversPrimaryScreen(workers[i], screenArea)) return workers[i];
             }
-            if (workerw == IntPtr.Zero && progman != IntPtr.Zero) workerw = FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
-            return workerw;
+
+            // Windows 11 / 24H2: desktop icons may live under Progman, or be hidden.
+            // Pick a visible full-screen WorkerW that has no SHELLDLL_DefView child.
+            for (int i = 0; i < workers.Count; i++)
+            {
+                IntPtr w = workers[i];
+                if (w == firstWorkerWithDef) continue;
+                if (FindWindowEx(w, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero) continue;
+                if (IsWindowVisible(w) && CoversPrimaryScreen(w, screenArea)) return w;
+            }
+            for (int i = 0; i < workers.Count; i++)
+            {
+                IntPtr w = workers[i];
+                if (w == firstWorkerWithDef) continue;
+                if (CoversPrimaryScreen(w, screenArea)) return w;
+            }
+
+            if (progman != IntPtr.Zero)
+            {
+                IntPtr childWorker = FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
+                if (childWorker != IntPtr.Zero) return childWorker;
+                viaProgman = true;
+                return progman;
+            }
+            return IntPtr.Zero;
+        }
+
+        public static IntPtr FindWorkerW()
+        {
+            bool viaProgman;
+            return FindWallpaperHost(out viaProgman);
         }
     }
 
@@ -148,7 +248,7 @@ namespace AsciiEyeApp
         static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, string lParam, uint flags, uint timeout, out UIntPtr result);
 
         static bool loaded, hasBackup;
-        static int oldAccent = -1, oldColor = -1, oldGlow = -1, oldPrev = -1, oldMenu = -1, oldStart = -1, oldSysLight = -1;
+        static int oldAccent = -1, oldColor = -1, oldGlow = -1, oldPrev = -1, oldMenu = -1, oldStart = -1, oldSysLight = -1, oldAuto = -1;
         static byte[] oldPal = null;
         static readonly string BkPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AsciiEye", "taskbar_backup.ini");
         const string DwmKey = @"Software\Microsoft\Windows\DWM";
@@ -186,6 +286,7 @@ namespace AsciiEyeApp
                             else if (k == "menu") oldMenu = iv;
                             else if (k == "start") oldStart = iv;
                             else if (k == "syslight") oldSysLight = iv;
+                            else if (k == "autocolor") oldAuto = iv;
                         }
                     }
                     hasBackup = true;
@@ -198,10 +299,11 @@ namespace AsciiEyeApp
                 oldMenu = GetInt(AccKey, "AccentColorMenu", -1);
                 oldStart = GetInt(AccKey, "StartColorMenu", -1);
                 oldSysLight = GetInt(PersKey, "SystemUsesLightTheme", -1);
+                oldAuto = GetInt(DwmKey, "AutoColorization", -1);
                 oldPal = GetBytes(AccKey, "AccentPalette");
                 hasBackup = true;
                 Directory.CreateDirectory(Path.GetDirectoryName(BkPath));
-                File.WriteAllLines(BkPath, new string[] { "accent=" + oldAccent, "color=" + oldColor, "glow=" + oldGlow, "prev=" + oldPrev, "menu=" + oldMenu, "start=" + oldStart, "syslight=" + oldSysLight, "palette=" + ToHex(oldPal) });
+                File.WriteAllLines(BkPath, new string[] { "accent=" + oldAccent, "color=" + oldColor, "glow=" + oldGlow, "prev=" + oldPrev, "menu=" + oldMenu, "start=" + oldStart, "syslight=" + oldSysLight, "autocolor=" + oldAuto, "palette=" + ToHex(oldPal) });
             }
             catch { }
         }
@@ -230,6 +332,7 @@ namespace AsciiEyeApp
                 SetInt(DwmKey, "AccentColor", dw);
                 SetInt(DwmKey, "ColorizationColor", dw);
                 SetInt(DwmKey, "ColorizationAfterglow", dw);
+                SetInt(DwmKey, "AutoColorization", 0);
                 if (lightBg)
                 {
                     SetInt(PersKey, "ColorPrevalence", 0);
@@ -257,6 +360,7 @@ namespace AsciiEyeApp
                 SetInt(DwmKey, "AccentColor", oldAccent);
                 SetInt(DwmKey, "ColorizationColor", oldColor);
                 SetInt(DwmKey, "ColorizationAfterglow", oldGlow);
+                SetInt(DwmKey, "AutoColorization", oldAuto);
                 SetInt(PersKey, "ColorPrevalence", oldPrev);
                 SetInt(PersKey, "SystemUsesLightTheme", oldSysLight);
                 SetInt(AccKey, "AccentColorMenu", oldMenu);
@@ -656,7 +760,7 @@ namespace AsciiEyeApp
         [STAThread]
         static void Main(string[] args)
         {
-            try { Native.SetProcessDPIAware(); } catch { }
+            Native.EnableDpiAwareness();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             TaskbarTint.RestoreIfBackupExists();
@@ -679,6 +783,7 @@ namespace AsciiEyeApp
                 }
                 else if (a == "--window" || a == "--preview") forceWindow = true;
                 else if (a == "--fullscreen") forceWindow = true;
+                else if (a == "--compat") Native.ForceCompat = true;
                 else if (a == "--photo" && i + 1 < args.Length) State.PhotoPath = args[++i];
             }
             State.WallpaperMode = !forceWindow;
@@ -925,7 +1030,18 @@ namespace AsciiEyeApp
 
         readonly EyeContext ctx;
         readonly bool wallpaperMode;
+        readonly bool compatPresent;
         bool forceWindowFallback;
+        static bool systemWin11Known = false;
+        static bool systemWin11Value = false;
+        static bool SystemWindows11
+        {
+            get
+            {
+                if (!systemWin11Known) { systemWin11Value = Native.IsWindows11(); systemWin11Known = true; }
+                return systemWin11Value;
+            }
+        }
         float hudBottom = 26f;
 
         readonly Theme[] themes;
@@ -998,6 +1114,10 @@ namespace AsciiEyeApp
         int photoCustomArgbCache;
         Bitmap frameBmp;
         int[] currentFrame;
+        bool directPresent = true;
+        bool wallpaperAttached = false, wallpaperAttachPending = false, wallHostIsProgman = false;
+        double wallpaperAttachStart = 0, wallpaperRetryAt = 0, nextParentCheckAt = 0;
+        IntPtr wallHost = IntPtr.Zero;
         IntPtr wallDc = IntPtr.Zero, wallHwnd = IntPtr.Zero, presentPtr = IntPtr.Zero;
         Graphics wallGfx;
         GCHandle presentPin;
@@ -1061,10 +1181,17 @@ namespace AsciiEyeApp
         {
             ctx = context;
             wallpaperMode = wallpaper;
+            compatPresent = wallpaperMode && (SystemWindows11 || Native.ForceCompat);
+            if (compatPresent) directPresent = false;
             themes = new Theme[] { MakeClassic(), MakeEdward(), MakeYuno(), MakeHacker(), MakeScarlet(), MakeViolet(), MakeBlack(), MakeWhite() };
             SetupEnglishThemes();
 
-            if (wallpaperMode)
+            if (compatPresent)
+            {
+                SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque, true);
+                DoubleBuffered = true;
+            }
+            else if (wallpaperMode)
             {
                 SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque, true);
             }
@@ -1123,29 +1250,57 @@ namespace AsciiEyeApp
             base.OnShown(e);
             if (wallpaperMode)
             {
-                if (!EnterWallpaperMode())
+                if (!TryAttachWallpaper())
                 {
-                    forceWindowFallback = true;
+                    wallpaperAttachPending = true;
+                    wallpaperAttachStart = sw.Elapsed.TotalSeconds;
+                    wallpaperRetryAt = 0;
+                    Native.ShowWindow(Handle, 0);
                     return;
                 }
+                wallpaperAttached = true;
             }
             RebuildLayout();
             if (!wallpaperMode) Activate();
         }
 
-        bool EnterWallpaperMode()
+        bool TryAttachWallpaper()
         {
-            IntPtr ww = Native.FindWorkerW();
-            if (ww == IntPtr.Zero) return false;
-            Rectangle b = Screen.PrimaryScreen.Bounds;
+            if (!IsHandleCreated || !wallpaperMode) return false;
+            bool viaProgman;
+            IntPtr host = Native.FindWallpaperHost(out viaProgman);
+            if (host == IntPtr.Zero) return false;
+            IntPtr h = Handle;
+            Native.ShowWindow(h, 0);
             WindowState = FormWindowState.Normal;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
-            Bounds = b;
-            Native.SetParent(Handle, ww);
-            Native.SetWindowPos(Handle, IntPtr.Zero, 0, 0, b.Width, b.Height, 0x0054);
+            Rectangle sb = Screen.PrimaryScreen.Bounds;
+            int scrW = Math.Max(1, Native.GetSystemMetrics(0));
+            int scrH = Math.Max(1, Native.GetSystemMetrics(1));
+            int w = Math.Max(scrW, sb.Width), hgt = Math.Max(scrH, sb.Height);
+            Native.SetParent(h, host);
+            int style = Native.GetWindowLong(h, -16);
+            style = (style & ~unchecked((int)0x80000000)) | 0x40000000 | 0x10000000;
+            Native.SetWindowLong(h, -16, style);
+            IntPtr insertAfter = viaProgman ? new IntPtr(1) : IntPtr.Zero;
+            uint flags = 0x0020 | 0x0010 | 0x0040;
+            Native.SetWindowPos(h, insertAfter, 0, 0, w, hgt, flags);
+            Native.ShowWindow(h, 4);
+            if (Native.GetParent(h) != host) return false;
+            wallHost = host;
+            wallHostIsProgman = viaProgman;
+            wallpaperAttached = true;
+            wallpaperAttachPending = false;
+            nextParentCheckAt = sw.Elapsed.TotalSeconds + 2.0;
+            ReleaseWallDc();
             return true;
+        }
+
+        bool EnterWallpaperMode()
+        {
+            return TryAttachWallpaper();
         }
 
         Theme MakeClassic()
@@ -1369,7 +1524,7 @@ namespace AsciiEyeApp
             currentFrame = null;
             if (presentPin.IsAllocated) { presentPin.Free(); presentBuf = null; presentPtr = IntPtr.Zero; }
             if (frameBmp != null) { frameBmp.Dispose(); frameBmp = null; }
-            if (!wallpaperMode) frameBmp = new Bitmap(W, H, PixelFormat.Format32bppRgb);
+            if (!wallpaperMode || compatPresent || !directPresent) frameBmp = new Bitmap(W, H, PixelFormat.Format32bppRgb);
             hudDirty = true;
             draggingSlider = false;
             fullFrameValid = false;
@@ -2474,8 +2629,8 @@ namespace AsciiEyeApp
                 src = frameBuf;
             }
             currentFrame = src;
-            if (wallpaperMode) EnsurePresentSource(src);
-            else if (frameBmp != null) BlitFrame(src);
+            if (wallpaperMode && !compatPresent && directPresent) EnsurePresentSource(src);
+            else if (!wallpaperMode && frameBmp != null) BlitFrame(src);
         }
 
         void BlitFrame(int[] src)
@@ -2544,17 +2699,41 @@ namespace AsciiEyeApp
             if (panelOpen) DrawSetup(g);
         }
 
+        void FallbackPresent()
+        {
+            if (currentFrame == null) return;
+            if (frameBmp == null) frameBmp = new Bitmap(W, H, PixelFormat.Format32bppRgb);
+            BlitFrame(currentFrame);
+            Invalidate();
+        }
+
         void PresentCurrent()
         {
             if (!wallpaperMode) { Invalidate(); return; }
             if (currentFrame == null || W < 32 || H < 32) return;
+            if (compatPresent)
+            {
+                if (frameBmp == null) frameBmp = new Bitmap(W, H, PixelFormat.Format32bppRgb);
+                BlitFrame(currentFrame);
+                Invalidate();
+                return;
+            }
+            if (!directPresent) { FallbackPresent(); return; }
             EnsureWallDc();
-            if (wallDc == IntPtr.Zero || wallGfx == null) return;
+            if (wallDc == IntPtr.Zero || wallGfx == null) { FallbackPresent(); return; }
             EnsurePresentSource(currentFrame);
-            if (presentPtr == IntPtr.Zero) return;
+            if (presentPtr == IntPtr.Zero) { FallbackPresent(); return; }
             presentBmi.biWidth = W;
             presentBmi.biHeight = -H;
-            Native.SetDIBitsToDevice(wallDc, 0, 0, W, H, 0, 0, 0, H, presentPtr, ref presentBmi, 0);
+            int drawn = Native.SetDIBitsToDevice(wallDc, 0, 0, W, H, 0, 0, 0, H, presentPtr, ref presentBmi, 0);
+            if (drawn <= 0)
+            {
+                directPresent = false;
+                ReleaseWallDc();
+                try { DoubleBuffered = true; SetStyle(ControlStyles.OptimizedDoubleBuffer, true); } catch { }
+                FallbackPresent();
+                return;
+            }
             DrawOverlays(wallGfx);
         }
 
@@ -3317,7 +3496,7 @@ namespace AsciiEyeApp
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (wallpaperMode)
+            if (wallpaperMode && directPresent && !compatPresent)
             {
                 PresentCurrent();
                 return;
@@ -3412,6 +3591,55 @@ namespace AsciiEyeApp
                 if (ctx != null) { ctx.SwitchMode(false); return; }
             }
             double now = sw.Elapsed.TotalSeconds;
+            if (wallpaperMode && wallpaperAttachPending)
+            {
+                lastT = now;
+                if (now >= wallpaperRetryAt)
+                {
+                    if (TryAttachWallpaper())
+                    {
+                        RebuildLayout();
+                        SyncState();
+                        RenderFrame();
+                        needsRender = false;
+                        PresentCurrent();
+                        SyncTimerInterval();
+                    }
+                    else if (now - wallpaperAttachStart > 12.0)
+                    {
+                        wallpaperAttachPending = false;
+                        forceWindowFallback = true;
+                    }
+                    else wallpaperRetryAt = now + 0.3;
+                }
+                return;
+            }
+            if (wallpaperMode && wallpaperAttached && now >= nextParentCheckAt)
+            {
+                nextParentCheckAt = now + 2.0;
+                IntPtr par = Native.GetParent(Handle);
+                if (par == IntPtr.Zero || !Native.IsWindow(par) || (wallHost != IntPtr.Zero && par != wallHost))
+                {
+                    ReleaseWallDc();
+                    if (TryAttachWallpaper())
+                    {
+                        RebuildLayout();
+                        SyncState();
+                        RenderFrame();
+                        needsRender = false;
+                        PresentCurrent();
+                    }
+                    else
+                    {
+                        wallpaperAttached = false;
+                        wallpaperAttachPending = true;
+                        wallpaperAttachStart = now;
+                        wallpaperRetryAt = now + 0.4;
+                        Native.ShowWindow(Handle, 0);
+                    }
+                    return;
+                }
+            }
             double raw = now - lastT; lastT = now;
             double dt = Math.Min(0.1, raw > 0 ? raw : 0.016);
             SyncState();
@@ -3575,6 +3803,32 @@ namespace AsciiEyeApp
             {
                 if (WindowState != FormWindowState.Normal) RebuildLayout();
                 else RequestLayout();
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == 0x007E && wallpaperMode && wallpaperAttached)
+            {
+                try
+                {
+                    ReleaseWallDc();
+                    Rectangle sb = Screen.PrimaryScreen.Bounds;
+                    int scrW = Math.Max(1, Native.GetSystemMetrics(0));
+                    int scrH = Math.Max(1, Native.GetSystemMetrics(1));
+                    int w = Math.Max(scrW, sb.Width), h = Math.Max(scrH, sb.Height);
+                    Native.ShowWindow(Handle, 0);
+                    Native.SetWindowPos(Handle, wallHostIsProgman ? new IntPtr(1) : IntPtr.Zero, 0, 0, w, h, 0x0020 | 0x0010 | 0x0040);
+                    Native.ShowWindow(Handle, 4);
+                    RebuildLayout();
+                    SyncState();
+                    RenderFrame();
+                    needsRender = false;
+                    PresentCurrent();
+                    SyncTimerInterval();
+                }
+                catch { }
             }
         }
 

@@ -2,8 +2,10 @@
 ====================================
 Author: HakkiMura
 
-Run: double-click AsciiEye.exe (Windows 10/11; .NET Framework 4.x is built into Windows).
+Run: double-click AsciiEye.exe (Windows 10 or Windows 11; .NET Framework 4.x is built into Windows).
 The app immediately becomes your desktop wallpaper: the eye is drawn behind desktop icons. For the eye wallpaper, the taskbar gets a dark tint matching the theme; you can turn this off with the "Match taskbar to eye color" checkbox on the Eye tab. Photo wallpapers never change the taskbar color—Windows keeps its normal taskbar color.
+
+Windows 11 compatibility: desktop attachment supports Windows 11 (including 24H2, hidden desktop icons and Explorer restarts), with per-monitor DPI awareness, automatic retries while Explorer is starting, and a standard compatibility paint path on Windows 11. On Windows 10, frames are presented directly for maximum performance. Use AsciiEye.exe --compat to force the compatibility paint path on any Windows version.
 
 Tray icon (black eye; if hidden, click the ^ arrow near the clock):
   • click the icon — open the settings window with two tabs: Eye and My Wallpapers (themes, size sliders, brightness, tilt, gaze range, FPS, motion smoothing, blink intensity, presets, autostart);

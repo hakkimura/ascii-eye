@@ -20,12 +20,13 @@ A small Windows desktop app that turns a live, animated ASCII eye into your desk
 - **Taskbar color for the eye wallpaper**: when the ASCII eye is active, the taskbar gets a dark muted tint derived from the current eye theme. The **Match taskbar to eye color** checkbox on the Eye tab turns this on or off. Photo wallpapers never tint the taskbar, and turning the checkbox off, switching to a photo wallpaper or exiting restores the original Windows taskbar color.
 - Your previous wallpaper is saved at startup and restored when the app exits.
 - Fixed-size settings window (880×510) with two tabs—**Eye** and **My Wallpapers**—plus tray icon and autostart option. Changes apply instantly. On the **Eye** tab the bottom-left button is **Put Eye on Wallpaper**: it returns the eye from a photo wallpaper (the photo stays in the gallery); on the **My Wallpapers** tab the bottom-left button is **Set as Wallpaper**: it applies the photo selected in the wheel, and **Exit** is always on the right.
-- Optimized rendering: static photo wallpapers are not redrawn, animated photo wallpapers update at 20 fps, and wallpaper frames are presented directly with cached eye geometry and precomputed glyphs, keeping CPU and memory use low.
+- **Windows 10 and Windows 11 ready**: robust wallpaper-host attachment for Windows 11 (including 24H2, Explorer restarts and hidden desktop icons), per-monitor DPI awareness, automatic retries while Explorer is starting, and a standard compatibility paint path on Windows 11; `--compat` can force it on any Windows version.
+- Optimized rendering: static photo wallpapers are not redrawn, animated photo wallpapers update at 20 fps, and on Windows 10 wallpaper frames are presented directly with cached eye geometry and precomputed glyphs, keeping CPU and memory use low.
 
 ## Download
 
 1. Download `AsciiEye-portable.zip` (or `AsciiEye.exe` + the two `.ttf` files next to it).
-2. Unpack the zip into any folder and run `AsciiEye.exe` on Windows 10/11 (.NET Framework 4.x is built into Windows).
+2. Unpack the zip into any folder and run `AsciiEye.exe` on Windows 10 or Windows 11 (.NET Framework 4.x is built into Windows).
 3. Click the tray icon to open settings; right-click the tray icon → Exit.
 
 The app remembers the current wallpaper before enabling itself and restores it on exit. Taskbar tint is used only for the eye wallpaper (and can be disabled with the checkbox); photo wallpapers keep the default Windows taskbar color.
