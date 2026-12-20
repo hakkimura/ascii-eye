@@ -25,9 +25,11 @@ A small Windows desktop app that turns a live, animated ASCII eye into your desk
 
 ## Download
 
-1. Download `AsciiEye-portable.zip` (or `AsciiEye.exe` + the two `.ttf` files next to it).
-2. Unpack the zip into any folder and run `AsciiEye.exe` on Windows 10 or Windows 11 (.NET Framework 4.x is built into Windows).
+1. Download `AsciiEye.exe` and put it into any folder together with `JetBrainsMono-Regular.ttf` and `JetBrainsMono-Bold.ttf` (all three files are in this repository).
+2. Run `AsciiEye.exe` on Windows 10 or Windows 11 (.NET Framework 4.x is built into Windows).
 3. Click the tray icon to open settings; right-click the tray icon → Exit.
+
+The fonts are optional — without them the app falls back to Consolas — but the eye looks best with JetBrains Mono next to the exe.
 
 The app remembers the current wallpaper before enabling itself and restores it on exit. Taskbar tint is used only for the eye wallpaper (and can be disabled with the checkbox); photo wallpapers keep the default Windows taskbar color.
 
@@ -36,9 +38,9 @@ The app remembers the current wallpaper before enabling itself and restores it o
 The build is not code-signed (there is no Authenticode certificate), so Windows may warn about a freshly downloaded copy. This is not a virus — the app makes no network connections and only draws the wallpaper in your own session.
 
 - **SmartScreen: "Windows protected your PC"** appears because the file was downloaded from the internet and has no reputation yet. Click **More info** → **Run anyway** only if you downloaded it from this repository.
-- **The zip itself is blocked**: before extracting, right-click `AsciiEye-portable.zip` → **Properties** → tick **Unblock** → **OK**, then extract the archive. The extracted `AsciiEye.exe` will not carry the "downloaded from the internet" mark.
+- **The downloaded file is marked as blocked**: right-click `AsciiEye.exe` → **Properties** → tick **Unblock** → **OK** before running.
 - **Microsoft Defender flags or quarantines the file**: this is a false positive. Report it at [Microsoft Security Intelligence](https://www.microsoft.com/en-us/wdsi/filesubmission) and, if you trust the source, allow the file in Windows Security → **Protection history**.
-- **Windows 11 Smart App Control**: the message "This app can't run because Smart App Control is blocking it" means Smart App Control only accepts apps with a trusted signature or store reputation. An unsigned portable build cannot pass it; turn Smart App Control off in Windows Security → **App & browser control** (this lowers protection) or use a signed build.
+- **Windows 11 Smart App Control**: the message "This app can't run because Smart App Control is blocking it" means Smart App Control only accepts apps with a trusted signature or store reputation. An unsigned build cannot pass it; turn Smart App Control off in Windows Security → **App & browser control** (this lowers protection) or use a signed build.
 
 The executable carries a standard Win32 manifest (`asInvoker`, Windows 10/11 compatibility, PerMonitorV2 DPI awareness), full version metadata (product, company, version 1.1.0.0), and does not poll global keyboard or mouse-button state: the click reaction uses the system's last-input time while the desktop is focused.
 
@@ -65,8 +67,8 @@ Put `JetBrainsMono-Regular.ttf` and `JetBrainsMono-Bold.ttf` next to `AsciiEye.e
 | `AsciiEye.manifest` | Win32 manifest: `asInvoker`, Windows 10/11 compatibility, PerMonitorV2 DPI awareness |
 | `AssemblyInfo.cs` | Assembly metadata (title, product, company, version 1.1.0.0) |
 | `JetBrainsMono-*.ttf` | Bundled font (SIL Open Font License 1.1, see `OFL-JetBrainsMono.txt`) |
-| `AsciiEye.exe`, `AsciiEye-portable.zip` | Prebuilt Windows binaries |
-| `README.txt` | Short offline readme for the portable zip |
+| `AsciiEye.exe` | Prebuilt Windows binary |
+| `README.txt` | Short plain-text readme |
 
 ## Credits
 
