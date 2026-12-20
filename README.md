@@ -15,10 +15,12 @@ A small Windows desktop app that turns a live, animated ASCII eye into your desk
 - Follows the mouse, auto saccades, blinking, click reactions, gaze smoothing, FPS and blink-rate sliders.
 - Presets: save, update, apply and delete.
 - Custom photo wallpaper: open **«СВОИ ФОТО — ASCII-ОБОИ»** in settings, click **«ЗАГРУЗИТЬ ФОТО»** and choose any JPG/PNG/BMP/GIF — the picture becomes a full-screen detailed ASCII wallpaper in the colors of the active theme; **«УБРАТЬ ФОТО»** returns the eye. The photo path is saved in `config.ini`.
+- Photo animation toggle **«Анимация фото-обоев»**: when on, the photo gently ripples, shimmers and sparkles as ASCII; when off, the photo wallpaper is completely static.
+- Taskbar auto-color for custom photos: when a photo is active, the taskbar tint is calculated from the photo's dominant color (checkbox **«Панель задач под цвет фото»**); with the eye wallpaper it matches the theme as before.
 - RU / ENG interface (switch in the top-right corner of the settings window, saved in `config.ini`).
-- Taskbar tint matches the theme background (light taskbar for the White theme); restored on exit.
+- Taskbar tint matches the theme background (light taskbar for the White theme) or the dominant color of a custom photo; restored on exit.
 - Your previous wallpaper is saved at startup and restored when the app exits.
-- Fixed-size settings window (880×574), tray icon, autostart option.
+- Fixed-size settings window (880×604), tray icon, autostart option.
 
 ## Download / Запуск
 
