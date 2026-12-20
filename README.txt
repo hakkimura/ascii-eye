@@ -1,27 +1,25 @@
-﻿ASCII Eye — живые обои с ASCII-глазом
-======================================
-Автор: HakkiMura
+﻿ASCII Eye — live ASCII eye wallpaper
+====================================
+Author: HakkiMura
 
-Запуск: двойной клик по AsciiEye.exe (Windows 10/11; .NET Framework 4.x уже встроен в систему).
-Приложение сразу ставится на рабочий стол как живые обои — глаз рисуется за иконками. Для обоев с глазом панель задач окрашивается в тёмный тон темы; это можно отключить галочкой «Панель задач под цвет глаза» на вкладке «ГЛАЗ». Фото-обои панель задач не меняют — при них остаётся обычный цвет Windows.
+Run: double-click AsciiEye.exe (Windows 10/11; .NET Framework 4.x is built into Windows).
+The app immediately becomes your desktop wallpaper: the eye is drawn behind desktop icons. For the eye wallpaper, the taskbar gets a dark tint matching the theme; you can turn this off with the "Match taskbar to eye color" checkbox on the Eye tab. Photo wallpapers never change the taskbar color—Windows keeps its normal taskbar color.
 
-Значок в трее (чёрный глаз; если не видно — стрелка ^ рядом с часами):
-  • клик по значку — открыть окно настроек с двумя вкладками: «ГЛАЗ» и «МОИ ОБОИ» (темы, ползунки размеров, яркость, наклон, ход радужки, частота кадров (FPS), плавность движений, интенсивность моргания, пресеты, авто-запуск);
-  • правый клик — «Настройки…» / «Выход».
-Окно настроек компактное, с фиксированным размером (880×510); изменения применяются сразу. Внизу слева на вкладке «ГЛАЗ» — кнопка «ПОСТАВИТЬ ГЛАЗ НА ОБОИ»: возвращает глаз с фото-обоев (фото остаётся в галерее), справа — «ВЫХОД». На вкладке «МОИ ОБОИ» слева — «СДЕЛАТЬ ОБОЯМИ».
+Tray icon (black eye; if hidden, click the ^ arrow near the clock):
+  • click the icon — open the settings window with two tabs: Eye and My Wallpapers (themes, size sliders, brightness, tilt, gaze range, FPS, motion smoothing, blink intensity, presets, autostart);
+  • right-click — Settings… / Exit.
+The settings window has a fixed compact size (880×510); changes apply instantly. At the bottom left of the Eye tab is "Put Eye on Wallpaper": returns the eye from a photo wallpaper (the photo stays in the gallery); Exit is on the right. On the My Wallpapers tab, the bottom-left button is "Set as Wallpaper".
 
-ВКЛАДКА «МОИ ОБОИ» — ПОЛЬЗОВАТЕЛЬСКИЕ ФОТО-ОБОИ:
-  • «ЗАГРУЗИТЬ ФОТО» — выберите JPG/PNG/BMP/GIF: фото копируется в сохранённую библиотеку и выбирается в колесе; чтобы поставить его на обои, нажмите «СДЕЛАТЬ ОБОЯМИ» внизу слева;
-  • «УБРАТЬ С ОБОЕВ» — вернуть обычный глаз (фото остаётся в галерее);
-  • у фото-обоев свои ползунки «Плотность (фото)» и «Яркость (фото)» — они не меняют настройки глаза; плотность символов для глаза и для фото-обоев регулируется в пределах 80–400%;
-  • галочка «Анимация фото-обоев» — меняющиеся ASCII-символы на месте без раскачивания и сдвига картинки; без галочки фото статично;
-  • «ТЕМА ДЛЯ ФОТО-ОБОЕВ»: все 8 тем глаза отдельными кнопками — выбранная палитра применяется только к фото-обоям и не меняет тему обычного глаза (тема глаза и тема фото хранятся отдельно); кнопка «СВОЙ ЦВЕТ» открывает собственный тёмный выбор цвета (ползунки оттенка, насыщенности и яркости, HEX и RGB) без стандартных «Дополнительных цветов»; цвет применяется к фото-обоям в реальном времени, «ОТМЕНА» возвращает прежний цвет; кнопка «ОТ ФОТО» окрашивает каждый ASCII-символ в реальный цвет соответствующего пикселя исходной картинки; тени остаются тёмными и нейтральными, как в исходнике, без зеленовато-болотного оттенка; цвета соседних ячеек мягко сглаживаются с сохранением краёв, детали подчёркиваются, а контраст автоматически подстраивается под каждое фото; глифы имеют 32 уровня яркости для более плавных переходов; обработка одинакова для всех сохранённых и новых загружаемых фото;
-  • «СОХРАНЁННЫЕ ОБОИ»: колесо миниатюр в 3 колонки — листается колёсиком мыши, клик выбирает фото (двойной клик тоже только выбирает); отдельной кнопки «ПОСТАВИТЬ» нет — выбранное фото ставится кнопкой «СДЕЛАТЬ ОБОЯМИ» внизу слева; кнопка «ГАЛЕРЕЯ…» на всю ширину блока открывает окно со всеми сохранёнными фото, большим превью, установкой и удалением;
-  • путь к активному фото, выбор анимации и настройки фото сохраняются в config.ini и восстанавливаются при следующем запуске; фото вписывается в экран с сохранением пропорций.
+MY WALLPAPERS TAB — PHOTO WALLPAPERS FROM ANY PHOTOS YOU ADD:
+  • "Upload Photo" — choose JPG/PNG/BMP/GIF: the photo is copied into the saved library and selected in the wheel; to put it on the wallpaper, press "Set as Wallpaper" at the bottom left;
+  • "Put Eye on Wallpaper" — return to the regular eye (the photo stays in the gallery);
+  • photo wallpapers have their own "Photo density" and "Photo brightness" sliders — they do not change the eye settings; character density for both the eye and photo wallpapers ranges from 80% to 400%;
+  • "Photo animation" checkbox — ASCII characters change in place without swaying or shifting the image; when unchecked, the photo is completely static;
+  • "Photo wallpaper theme": all 8 eye themes as separate buttons — the selected palette applies only to the photo wallpaper and does not change the eye theme (eye and photo themes are stored separately); "Custom Color" opens the built-in dark color picker (hue, saturation and brightness sliders, HEX and RGB) without standard "custom colors" boxes; the color applies to the photo wallpaper in real time, and Cancel restores the previous color; "From Photo" colors every ASCII symbol with the actual color of the corresponding source pixel; shadows stay dark and neutral like the original, without a green/olive tint; neighboring cells are softly blended with edge preservation, details are enhanced, and contrast adapts automatically to each photo; glyphs use 32 brightness levels for smoother transitions; the same processing applies to all saved and newly uploaded photos;
+  • "Saved wallpapers": a 3-column thumbnail wheel — scroll with the mouse wheel, click to select a photo (double-click also only selects); there is no separate "Apply" button — put the selected photo on the wallpaper with "Set as Wallpaper" at the bottom left; the full-width "Gallery…" button opens a window with all saved photos, a large preview, apply and delete buttons;
+  • the active photo path, animation choice and photo settings are saved in config.ini and restored on the next launch; photos are fitted to the screen while preserving aspect ratio.
 
-Язык интерфейса: в правом верхнем углу окна настроек кнопки «РУС» / «ENG» — переключают окно настроек, трей и HUD на русский или английский (выбор сохраняется в config.ini).
+Interface language: in the top-right corner of the settings window, the RU / ENG buttons switch the settings window, tray menu and HUD between Russian and English (the choice is saved in config.ini).
 
-Author: HakkiMura. English UI: use the РУС / ENG buttons in the top-right corner of the settings window — settings, tray menu and HUD switch between Russian and English; the choice is saved.
-
-При выходе через трей на рабочий стол возвращаются обои, которые были до запуска (приложение запоминает их при старте и восстанавливает при выходе), а панель задач возвращается к исходному цвету Windows. Фото-обои панель задач не меняют.
-Папку можно скопировать целиком в любое место — файлы шрифтов должны лежать рядом с AsciiEye.exe.
+When exiting via the tray, the wallpaper that was active before launch is restored (the app remembers it at startup and restores it on exit), and the taskbar returns to its original Windows color. Photo wallpapers never change the taskbar.
+The whole folder can be copied anywhere—keep the font files next to AsciiEye.exe.
