@@ -24,7 +24,7 @@ namespace AsciiEyeApp
         Timer refresh;
         TrackBar tbEye, tbIris, tbPupil, tbTilt, tbGaze, tbDens, tbBright, tbFps, tbSmooth, tbBlink;
         Label lEye, lIris, lPupil, lTilt, lGaze, lDens, lBright, lFps, lSmooth, lBlink;
-        CheckBox cbFollow, cbAuto, cbPart, cbScan, cbHud, cbPause, cbTop, cbStart, cbTint;
+        CheckBox cbFollow, cbAuto, cbPart, cbScan, cbHud, cbPause, cbTop, cbStart, cbTint, cbPhotoAnim;
         ComboBox cbPreset;
         TextBox txtPreset;
         Label lPresetStatus;
@@ -45,7 +45,7 @@ namespace AsciiEyeApp
         readonly Dictionary<Control, bool> autoSizeMap = new Dictionary<Control, bool>();
         readonly Dictionary<string, Font> fontCache = new Dictionary<string, Font>();
         bool layingOut;
-        const int DESIGN_W = 1000, DESIGN_H = 650;
+        const int DESIGN_W = 1000, DESIGN_H = 682;
 
         sealed class BufferedPanel : Panel
         {
@@ -87,7 +87,7 @@ namespace AsciiEyeApp
             ForeColor = textC;
             Font = new Font("Segoe UI", 9.5f);
             AutoScroll = false;
-            ClientSize = new Size(880, 574);
+            ClientSize = new Size(880, 604);
 
             try { this.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { iconBmp = IconFactory.DrawEye(32); this.Icon = Icon.FromHandle(iconBmp.GetHicon()); }
 
@@ -169,9 +169,10 @@ namespace AsciiEyeApp
             cbStart = AddCheck(pBeh, "Запуск с Windows", 296, 111);
             cbTint = AddCheck(pBeh, "Панель задач под тему", 18, 138);
 
-            pPhoto = Section("СВОИ ФОТО — ASCII-ОБОИ", 62);
+            pPhoto = Section("СВОИ ФОТО — ASCII-ОБОИ", 94);
             bPhotoLoad = MakeBtn(pPhoto, "ЗАГРУЗИТЬ ФОТО", 0, 0, 190, 28);
             bPhotoClear = MakeBtn(pPhoto, "УБРАТЬ ФОТО", 0, 0, 150, 28);
+            cbPhotoAnim = AddCheck(pPhoto, "Анимация фото-обоев", 16, 61);
             lPhotoInfo = new Label();
             lPhotoInfo.AutoSize = false;
             lPhotoInfo.AutoEllipsis = true;
@@ -182,6 +183,7 @@ namespace AsciiEyeApp
             pPhoto.Controls.Add(lPhotoInfo);
             bPhotoLoad.Click += delegate { PickPhoto(); };
             bPhotoClear.Click += delegate { ClearPhoto(); };
+            cbPhotoAnim.CheckedChanged += delegate { if (loading) return; State.PhotoAnimate = cbPhotoAnim.Checked; State.Save(); };
 
             pPre = Section("ПРЕСЕТЫ И СБРОС", 100);
             cbPreset = new ComboBox();
@@ -311,10 +313,11 @@ namespace AsciiEyeApp
             pBeh.SetBounds(rightX, y0 + 140, colW, 168);
             pPre.SetBounds(rightX, y0 + 316, colW, 100);
 
-            pPhoto.SetBounds(leftX, y0 + 424, totalW, 62);
+            pPhoto.SetBounds(leftX, y0 + 424, totalW, 94);
             bPhotoLoad.SetBounds(16, 26, 190, 28);
             bPhotoClear.SetBounds(totalW - 16 - 150, 26, 150, 28);
             lPhotoInfo.SetBounds(218, 27, totalW - 218 - 16 - 150 - 10, 26);
+            cbPhotoAnim.Location = new Point(16, 62);
 
             int tColW = (colW - 24 - 18) / 4;
             for (int i = 0; i < 8; i++)
@@ -350,7 +353,7 @@ namespace AsciiEyeApp
                 r.Tb.SetBounds(tbX, r.Py - 4, tbW, 30);
             }
 
-            int fy = y0 + 424 + 62 + 8;
+            int fy = y0 + 424 + 94 + 8;
             int btnW = (totalW - 8) / 2;
             int rightBtnX = 16 + btnW + 8;
             bWall.SetBounds(16, fy, btnW, 40); bExit.SetBounds(rightBtnX, fy, btnW, 40); fy += 44;
@@ -525,6 +528,7 @@ namespace AsciiEyeApp
             if (secTitles.ContainsKey(pPhoto)) secTitles[pPhoto].Text = State.T("СВОИ ФОТО — ASCII-ОБОИ", "MY PHOTO — ASCII WALLPAPER");
             bPhotoLoad.Text = State.T("ЗАГРУЗИТЬ ФОТО", "UPLOAD PHOTO");
             bPhotoClear.Text = State.T("УБРАТЬ ФОТО", "REMOVE PHOTO");
+            cbPhotoAnim.Text = State.T("Анимация фото-обоев", "Animate photo wallpaper");
             foreach (SliderRow r in sliderRows)
             {
                 if (r.Idx >= 0 && r.Idx < CapRu.Length) r.Cap.Text = State.English ? CapEn[r.Idx] : CapRu[r.Idx];
@@ -633,9 +637,13 @@ namespace AsciiEyeApp
             cbFollow.Checked = State.FollowMouse; cbAuto.Checked = State.AutoSaccade; cbPart.Checked = State.Particles;
             cbScan.Checked = State.Scanlines; cbHud.Checked = State.ShowHud; cbPause.Checked = State.Paused; cbTop.Checked = State.TopMost; cbTint.Checked = State.TaskbarTint;
             cbStart.Checked = State.Ctx != null && State.Ctx.IsAutoStart();
+            cbPhotoAnim.Checked = State.PhotoAnimate;
             string photoPath = State.PhotoPath ?? "";
             bool hasPhoto = photoPath.Length > 0;
             bool photoExists = hasPhoto && System.IO.File.Exists(photoPath);
+            cbTint.Text = photoExists
+                ? State.T("Панель задач под цвет фото", "Match taskbar to photo")
+                : State.T("Панель задач под тему", "Match taskbar to theme");
             bPhotoClear.Enabled = hasPhoto;
             if (!hasPhoto)
             {
@@ -669,7 +677,7 @@ namespace AsciiEyeApp
         {
             State.ThemeIdx = 0; State.Particles = true; State.Scanlines = true; State.ShowHud = true; State.AutoSaccade = true; State.Paused = false; State.TopMost = false;
             State.Density = 1.0; State.EyeSize = 1.0; State.PupilSize = 1.0; State.IrisSize = 1.0; State.Brightness = 1.0; State.TiltDeg = 9.2; State.FollowMouse = true; State.GazeRange = 1.0; State.TaskbarTint = true;
-            State.Fps = 30; State.Smooth = 1.0; State.BlinkIntensity = 1.0;
+            State.Fps = 30; State.Smooth = 1.0; State.BlinkIntensity = 1.0; State.PhotoAnimate = true;
             State.Save(); RefreshUi();
         }
 
