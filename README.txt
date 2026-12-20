@@ -2,6 +2,8 @@
 ====================================
 Author: HakkiMura
 
+If Windows warns about the file on first launch (SmartScreen "Windows protected your PC", Defender or Smart App Control): this is an unsigned build without download reputation yet. For the zip, right-click AsciiEye-portable.zip -> Properties -> Unblock -> OK before extracting. For SmartScreen, click More info -> Run anyway only if you downloaded it from the author's repository. On Windows 11 with Smart App Control, an unsigned app is blocked until Smart App Control is turned off in Windows Security -> App & browser control (this lowers protection). Defender false positives can be reported at Microsoft Security Intelligence.
+
 Run: double-click AsciiEye.exe (Windows 10 or Windows 11; .NET Framework 4.x is built into Windows).
 The app immediately becomes your desktop wallpaper: the eye is drawn behind desktop icons. For the eye wallpaper, the taskbar gets a dark tint matching the theme; you can turn this off with the "Match taskbar to eye color" checkbox on the Eye tab. Photo wallpapers never change the taskbar color—Windows keeps its normal taskbar color.
 

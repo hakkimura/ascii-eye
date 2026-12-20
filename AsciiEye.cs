@@ -23,7 +23,16 @@ namespace AsciiEyeApp
         [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
         [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr child, IntPtr parent);
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
-        [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
+        [StructLayout(LayoutKind.Sequential)]
+        public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+        [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+        public static uint LastInputTick()
+        {
+            LASTINPUTINFO lii = new LASTINPUTINFO();
+            lii.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+            if (!GetLastInputInfo(ref lii)) return 0;
+            return lii.dwTime;
+        }
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int cmd);
         [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
@@ -1156,7 +1165,8 @@ namespace AsciiEyeApp
         double nextBlinkAt = 2.4;
         double pulse, stare, nextStareAt = 9.0, stareEnd;
         bool staring;
-        bool prevLButton;
+        uint lastInputTick;
+        bool inputTickInit;
         string statusText = "";
 
         bool fullscreen;
@@ -1816,6 +1826,20 @@ namespace AsciiEyeApp
 
         void TriggerBlink(double dur) { blinkStart = clock; blinkDur = dur; }
 
+        static bool IsDesktopForeground()
+        {
+            try
+            {
+                IntPtr fg = Native.GetForegroundWindow();
+                if (fg == IntPtr.Zero) return false;
+                System.Text.StringBuilder sb = new System.Text.StringBuilder(64);
+                Native.GetClassName(fg, sb, 64);
+                string cls = sb.ToString();
+                return cls == "Progman" || cls == "WorkerW" || cls == "SHELLDLL_DefView";
+            }
+            catch { return false; }
+        }
+
         int DesiredTimerIntervalMs()
         {
             if (State.Paused) return 250;
@@ -1942,20 +1966,25 @@ namespace AsciiEyeApp
 
             Point cp = Cursor.Position;
             Point c = PointToClient(cp);
-            if (!ptrHas || c.X != ptrX || c.Y != ptrY)
+            bool pointerMoved = !ptrHas || c.X != ptrX || c.Y != ptrY;
+            if (pointerMoved)
             {
                 ptrX = c.X; ptrY = c.Y; ptrHas = true; lastPointerTime = clock;
             }
 
             if (wallpaperMode)
             {
-                bool down = (Native.GetAsyncKeyState(0x01) & 0x8000) != 0;
-                if (down && !prevLButton)
+                uint tick = Native.LastInputTick();
+                if (!inputTickInit) { inputTickInit = true; lastInputTick = tick; }
+                else if (tick != lastInputTick)
                 {
-                    pulse = 1;
-                    TriggerBlink(0.2);
+                    lastInputTick = tick;
+                    if (!pointerMoved && IsDesktopForeground())
+                    {
+                        pulse = 1;
+                        TriggerBlink(0.2);
+                    }
                 }
-                prevLButton = down;
             }
 
             if (th.Stare)

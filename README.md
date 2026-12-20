@@ -31,15 +31,26 @@ A small Windows desktop app that turns a live, animated ASCII eye into your desk
 
 The app remembers the current wallpaper before enabling itself and restores it on exit. Taskbar tint is used only for the eye wallpaper (and can be disabled with the checkbox); photo wallpapers keep the default Windows taskbar color.
 
+## If Windows blocks the app
+
+The build is not code-signed (there is no Authenticode certificate), so Windows may warn about a freshly downloaded copy. This is not a virus — the app makes no network connections and only draws the wallpaper in your own session.
+
+- **SmartScreen: "Windows protected your PC"** appears because the file was downloaded from the internet and has no reputation yet. Click **More info** → **Run anyway** only if you downloaded it from this repository.
+- **The zip itself is blocked**: before extracting, right-click `AsciiEye-portable.zip` → **Properties** → tick **Unblock** → **OK**, then extract the archive. The extracted `AsciiEye.exe` will not carry the "downloaded from the internet" mark.
+- **Microsoft Defender flags or quarantines the file**: this is a false positive. Report it at [Microsoft Security Intelligence](https://www.microsoft.com/en-us/wdsi/filesubmission) and, if you trust the source, allow the file in Windows Security → **Protection history**.
+- **Windows 11 Smart App Control**: the message "This app can't run because Smart App Control is blocking it" means Smart App Control only accepts apps with a trusted signature or store reputation. An unsigned portable build cannot pass it; turn Smart App Control off in Windows Security → **App & browser control** (this lowers protection) or use a signed build.
+
+The executable carries a standard Win32 manifest (`asInvoker`, Windows 10/11 compatibility, PerMonitorV2 DPI awareness), full version metadata (product, company, version 1.1.0.0), and does not poll global keyboard or mouse-button state: the click reaction uses the system's last-input time while the desktop is focused.
+
 ## Build
 
 Requires the built-in C# compiler from .NET Framework 4.x:
 
 ```powershell
 & "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /optimize+ `
-  /win32icon:AsciiEye.ico /out:AsciiEye.exe `
+  /win32icon:AsciiEye.ico /win32manifest:AsciiEye.manifest /out:AsciiEye.exe `
   /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
-  AsciiEye.cs SettingsForm.cs
+  AsciiEye.cs SettingsForm.cs AssemblyInfo.cs
 ```
 
 Put `JetBrainsMono-Regular.ttf` and `JetBrainsMono-Bold.ttf` next to `AsciiEye.exe` (or into `%LOCALAPPDATA%\AsciiEye\fonts\`), otherwise the app falls back to Consolas.
@@ -51,6 +62,8 @@ Put `JetBrainsMono-Regular.ttf` and `JetBrainsMono-Bold.ttf` next to `AsciiEye.e
 | `AsciiEye.cs` | Rendering engine, themes, photo pixel colors, wallpaper restore, tray, localization |
 | `SettingsForm.cs` | Settings window with Eye / My Wallpapers tabs, saved photo gallery and preview, presets, RU/ENG switch |
 | `AsciiEye.ico` | Application / tray / window icon |
+| `AsciiEye.manifest` | Win32 manifest: `asInvoker`, Windows 10/11 compatibility, PerMonitorV2 DPI awareness |
+| `AssemblyInfo.cs` | Assembly metadata (title, product, company, version 1.1.0.0) |
 | `JetBrainsMono-*.ttf` | Bundled font (SIL Open Font License 1.1, see `OFL-JetBrainsMono.txt`) |
 | `AsciiEye.exe`, `AsciiEye-portable.zip` | Prebuilt Windows binaries |
 | `README.txt` | Short offline readme for the portable zip |
