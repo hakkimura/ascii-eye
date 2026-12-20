@@ -22,6 +22,7 @@ namespace AsciiEyeApp
         public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
         [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
         [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr child, IntPtr parent);
+        [DllImport("user32.dll", SetLastError = true)] public static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint crKey, byte bAlpha, uint dwFlags);
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [StructLayout(LayoutKind.Sequential)]
         public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
@@ -78,6 +79,25 @@ namespace AsciiEyeApp
             catch { }
             return false;
         }
+
+        public static bool IsWindows11LayeredHost()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", false))
+                {
+                    if (k != null)
+                    {
+                        object v = k.GetValue("CurrentBuildNumber");
+                        int build;
+                        if (v != null && int.TryParse(v.ToString(), out build) && build >= 26100) return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder sb, int max);
         public struct POINT { public int X, Y; }
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -108,9 +128,10 @@ namespace AsciiEyeApp
             return w * hh >= screenArea * 3 / 4;
         }
 
-        public static IntPtr FindWallpaperHost(out bool viaProgman)
+        public static IntPtr FindWallpaperHost(out bool viaProgman, out bool layeredBehindIcons)
         {
             viaProgman = false;
+            layeredBehindIcons = false;
             IntPtr progman = FindWindow("Progman", null);
             IntPtr res;
             if (progman != IntPtr.Zero)
@@ -119,6 +140,17 @@ namespace AsciiEyeApp
                 System.Threading.Thread.Sleep(100);
                 SendMessageTimeout(progman, 0x052C, IntPtr.Zero, IntPtr.Zero, 0x0002, 800, out res);
                 System.Threading.Thread.Sleep(100);
+                if (IsWindows11LayeredHost())
+                {
+                    IntPtr defView = FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
+                    IntPtr childWorker = FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
+                    if (defView != IntPtr.Zero && childWorker != IntPtr.Zero)
+                    {
+                        viaProgman = true;
+                        layeredBehindIcons = true;
+                        return progman;
+                    }
+                }
             }
 
             List<IntPtr> workers = new List<IntPtr>();
@@ -180,8 +212,8 @@ namespace AsciiEyeApp
 
         public static IntPtr FindWorkerW()
         {
-            bool viaProgman;
-            return FindWallpaperHost(out viaProgman);
+            bool viaProgman, layeredBehindIcons;
+            return FindWallpaperHost(out viaProgman, out layeredBehindIcons);
         }
     }
 
@@ -1039,6 +1071,7 @@ namespace AsciiEyeApp
 
         readonly EyeContext ctx;
         readonly bool wallpaperMode;
+        readonly bool layeredHost;
         readonly bool compatPresent;
         bool forceWindowFallback;
         static bool systemWin11Known = false;
@@ -1191,6 +1224,7 @@ namespace AsciiEyeApp
         {
             ctx = context;
             wallpaperMode = wallpaper;
+            layeredHost = wallpaperMode && Native.IsWindows11LayeredHost();
             compatPresent = wallpaperMode && (SystemWindows11 || Native.ForceCompat);
             if (compatPresent) directPresent = false;
             themes = new Theme[] { MakeClassic(), MakeEdward(), MakeYuno(), MakeHacker(), MakeScarlet(), MakeViolet(), MakeBlack(), MakeWhite() };
@@ -1255,6 +1289,16 @@ namespace AsciiEyeApp
             timer.Start();
         }
 
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                if (layeredHost) cp.ExStyle |= 0x80000 | 0x20;
+                return cp;
+            }
+        }
+
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
@@ -1277,8 +1321,8 @@ namespace AsciiEyeApp
         bool TryAttachWallpaper()
         {
             if (!IsHandleCreated || !wallpaperMode) return false;
-            bool viaProgman;
-            IntPtr host = Native.FindWallpaperHost(out viaProgman);
+            bool viaProgman, layeredBehindIcons;
+            IntPtr host = Native.FindWallpaperHost(out viaProgman, out layeredBehindIcons);
             if (host == IntPtr.Zero) return false;
             IntPtr h = Handle;
             Native.ShowWindow(h, 0);
@@ -1294,10 +1338,18 @@ namespace AsciiEyeApp
             int style = Native.GetWindowLong(h, -16);
             style = (style & ~unchecked((int)0x80000000)) | 0x40000000 | 0x10000000;
             Native.SetWindowLong(h, -16, style);
-            IntPtr insertAfter = viaProgman ? new IntPtr(1) : IntPtr.Zero;
+            if (layeredBehindIcons) Native.SetLayeredWindowAttributes(h, 0, 255, 2);
+            IntPtr insertAfter;
+            if (viaProgman)
+            {
+                IntPtr defView = Native.FindWindowEx(host, IntPtr.Zero, "SHELLDLL_DefView", null);
+                insertAfter = defView != IntPtr.Zero ? defView : new IntPtr(1);
+            }
+            else insertAfter = IntPtr.Zero;
             uint flags = 0x0020 | 0x0010 | 0x0040;
             Native.SetWindowPos(h, insertAfter, 0, 0, w, hgt, flags);
             Native.ShowWindow(h, 4);
+            if (layeredBehindIcons) Native.SetWindowPos(h, insertAfter, 0, 0, w, hgt, flags);
             if (Native.GetParent(h) != host) return false;
             wallHost = host;
             wallHostIsProgman = viaProgman;
@@ -3837,6 +3889,11 @@ namespace AsciiEyeApp
 
         protected override void WndProc(ref Message m)
         {
+            if (wallpaperMode && layeredHost && (m.Msg == 0x0021 || m.Msg == 0x0084))
+            {
+                m.Result = new IntPtr(m.Msg == 0x0021 ? 4 : -1);
+                return;
+            }
             base.WndProc(ref m);
             if (m.Msg == 0x007E && wallpaperMode && wallpaperAttached)
             {
@@ -3848,7 +3905,13 @@ namespace AsciiEyeApp
                     int scrH = Math.Max(1, Native.GetSystemMetrics(1));
                     int w = Math.Max(scrW, sb.Width), h = Math.Max(scrH, sb.Height);
                     Native.ShowWindow(Handle, 0);
-                    Native.SetWindowPos(Handle, wallHostIsProgman ? new IntPtr(1) : IntPtr.Zero, 0, 0, w, h, 0x0020 | 0x0010 | 0x0040);
+                    IntPtr insertAfter = IntPtr.Zero;
+                    if (wallHostIsProgman)
+                    {
+                        IntPtr defView = Native.FindWindowEx(wallHost, IntPtr.Zero, "SHELLDLL_DefView", null);
+                        insertAfter = defView != IntPtr.Zero ? defView : new IntPtr(1);
+                    }
+                    Native.SetWindowPos(Handle, insertAfter, 0, 0, w, h, 0x0020 | 0x0010 | 0x0040);
                     Native.ShowWindow(Handle, 4);
                     RebuildLayout();
                     SyncState();

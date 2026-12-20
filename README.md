@@ -20,7 +20,7 @@ A small Windows desktop app that turns a live, animated ASCII eye into your desk
 - **Taskbar color for the eye wallpaper**: when the ASCII eye is active, the taskbar gets a dark muted tint derived from the current eye theme. The **Match taskbar to eye color** checkbox on the Eye tab turns this on or off. Photo wallpapers never tint the taskbar, and turning the checkbox off, switching to a photo wallpaper or exiting restores the original Windows taskbar color.
 - Your previous wallpaper is saved at startup and restored when the app exits.
 - Fixed-size settings window (880×510) with two tabs—**Eye** and **My Wallpapers**—plus tray icon and autostart option. Changes apply instantly. On the **Eye** tab the bottom-left button is **Put Eye on Wallpaper**: it returns the eye from a photo wallpaper (the photo stays in the gallery); on the **My Wallpapers** tab the bottom-left button is **Set as Wallpaper**: it applies the photo selected in the wheel, and **Exit** is always on the right.
-- **Windows 10 and Windows 11 ready**: robust wallpaper-host attachment for Windows 11 (including 24H2, Explorer restarts and hidden desktop icons), per-monitor DPI awareness, automatic retries while Explorer is starting, and a standard compatibility paint path on Windows 11; `--compat` can force it on any Windows version.
+- **Windows 10 and Windows 11 ready**: on Windows 11 24H2 (build 26100+) and newer the eye is hosted as a layered `WS_EX_LAYERED` child window of `Progman` right behind the desktop icons, with click-through (`WM_NCHITTEST`/`WM_MOUSEACTIVATE`) so the icons stay clickable; on Windows 10 and older Windows 11 builds the classic `WorkerW` host is used. Explorer-restart reattachment, hidden desktop icons, per-monitor DPI awareness, automatic retries while Explorer is starting, and a standard compatibility paint path on Windows 11 are supported; `--compat` can force the compatibility path on any Windows version.
 - Optimized rendering: static photo wallpapers are not redrawn, animated photo wallpapers update at 20 fps, and on Windows 10 wallpaper frames are presented directly with cached eye geometry and precomputed glyphs, keeping CPU and memory use low.
 
 ## Download
@@ -33,16 +33,22 @@ The fonts are optional — without them the app falls back to Consolas — but t
 
 The app remembers the current wallpaper before enabling itself and restores it on exit. Taskbar tint is used only for the eye wallpaper (and can be disabled with the checkbox); photo wallpapers keep the default Windows taskbar color.
 
-## If Windows blocks the app
+## Why Windows / SmartScreen / antivirus may warn about the app
 
-The build is not code-signed (there is no Authenticode certificate), so Windows may warn about a freshly downloaded copy. This is not a virus — the app makes no network connections and only draws the wallpaper in your own session.
+The portable build is not code-signed and is not submitted to Microsoft, so Windows and security products may complain even though the program is harmless:
 
-- **SmartScreen: "Windows protected your PC"** appears because the file was downloaded from the internet and has no reputation yet. Click **More info** → **Run anyway** only if you downloaded it from this repository.
-- **The downloaded file is marked as blocked**: right-click `AsciiEye.exe` → **Properties** → tick **Unblock** → **OK** before running.
-- **Microsoft Defender flags or quarantines the file**: this is a false positive. Report it at [Microsoft Security Intelligence](https://www.microsoft.com/en-us/wdsi/filesubmission) and, if you trust the source, allow the file in Windows Security → **Protection history**.
-- **Windows 11 Smart App Control**: the message "This app can't run because Smart App Control is blocking it" means Smart App Control only accepts apps with a trusted signature or store reputation. An unsigned build cannot pass it; turn Smart App Control off in Windows Security → **App & browser control** (this lowers protection) or use a signed build.
+- **No Authenticode signature**: there is no code-signing certificate, so Windows cannot verify the publisher. SmartScreen also has no reputation for a fresh build, and every rebuild changes the file hash and starts this reputation from zero.
+- **Mark of the Web**: a file downloaded from GitHub gets an "internet" mark. That is what triggers the blue **"Windows protected your PC"** SmartScreen prompt and the "blocked" state in file properties.
+- **Behaviour heuristics**: the app attaches its own window to the desktop (`Progman`/`WorkerW`), tints the taskbar through documented per-user theme settings, and restores the previous wallpaper when you exit. Antivirus behaviour monitoring may treat these Win32 calls as suspicious in a small unsigned program. The app makes no network connections, installs no services or drivers, and does not read keyboard input — the click reaction only asks Windows for the time of the last input event while the desktop is focused.
 
-The executable carries a standard Win32 manifest (`asInvoker`, Windows 10/11 compatibility, PerMonitorV2 DPI awareness), full version metadata (product, company, version 1.1.0.0), and does not poll global keyboard or mouse-button state: the click reaction uses the system's last-input time while the desktop is focused.
+What to do if Windows blocks it:
+
+- **SmartScreen: "Windows protected your PC"** — click **More info** → **Run anyway** only if you downloaded the file from this repository.
+- **The file is marked as blocked** — right-click `AsciiEye.exe` → **Properties** → tick **Unblock** → **OK** before running.
+- **Microsoft Defender flags or quarantines the file** — this is a false positive. Report it at [Microsoft Security Intelligence](https://www.microsoft.com/en-us/wdsi/filesubmission) and, if you trust the source, allow the file in Windows Security → **Protection history**.
+- **Windows 11 Smart App Control** — the message "This app can't run because Smart App Control is blocking it" means Smart App Control only accepts apps with a trusted signature or store reputation. An unsigned build cannot pass it; turn Smart App Control off in Windows Security → **App & browser control** (this lowers protection) or use a signed build.
+
+The executable carries its embedded eye icon, a standard Win32 manifest (`asInvoker`, Windows 10/11 compatibility, PerMonitorV2 DPI awareness), and full version metadata (product, company, version 1.2.0.0).
 
 ## Build
 
@@ -65,7 +71,7 @@ Put `JetBrainsMono-Regular.ttf` and `JetBrainsMono-Bold.ttf` next to `AsciiEye.e
 | `SettingsForm.cs` | Settings window with Eye / My Wallpapers tabs, saved photo gallery and preview, presets, RU/ENG switch |
 | `AsciiEye.ico` | Application / tray / window icon |
 | `AsciiEye.manifest` | Win32 manifest: `asInvoker`, Windows 10/11 compatibility, PerMonitorV2 DPI awareness |
-| `AssemblyInfo.cs` | Assembly metadata (title, product, company, version 1.1.0.0) |
+| `AssemblyInfo.cs` | Assembly metadata (title, product, company, version 1.2.0.0) |
 | `JetBrainsMono-*.ttf` | Bundled font (SIL Open Font License 1.1, see `OFL-JetBrainsMono.txt`) |
 | `AsciiEye.exe` | Prebuilt Windows binary |
 | `README.txt` | Short plain-text readme |
