@@ -360,6 +360,7 @@ namespace AsciiEyeApp
         public static bool TaskbarTint = true;
         public static double GazeRange = 1.0;
         public static string PhotoPath = "";
+        public static bool PhotoAnimate = true;
         public static bool WallpaperMode = true;
         public static bool English = false;
         public const string Author = "HakkiMura";
@@ -396,6 +397,7 @@ namespace AsciiEyeApp
                     else if (k == "follow") FollowMouse = v != "0";
                     else if (k == "taskbar") TaskbarTint = v != "0";
                     else if (k == "photo") PhotoPath = v;
+                    else if (k == "photoanim") PhotoAnimate = v != "0";
                     else if (k == "gaze") { double d; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) GazeRange = Math.Max(0.5, Math.Min(1.6, d)); }
                     else if (k == "brightness") { double d; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) Brightness = Math.Max(0.6, Math.Min(1.5, d)); }
                     else if (k == "tilt") { double d; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) TiltDeg = Math.Max(0, Math.Min(20, d)); }
@@ -434,6 +436,7 @@ namespace AsciiEyeApp
                     "smooth=" + Smooth.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     "blink=" + BlinkIntensity.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     "photo=" + PhotoPath,
+                    "photoanim=" + (PhotoAnimate ? "1" : "0"),
                     "lang=" + (English ? "en" : "ru")
                 });
             }
@@ -722,6 +725,7 @@ namespace AsciiEyeApp
         bool syncedEnglish = false;
         bool syncedScan, syncedHud, syncedTopMost, syncedTint;
         Color tintApplied = Color.Empty;
+        Color tintBgApplied = Color.Empty;
         bool tintLight;
         double syncedDensity = -1, syncedEye = -1;
         int syncedFps = -1;
@@ -737,6 +741,11 @@ namespace AsciiEyeApp
         int[] photoBuf;
         bool photoActive;
         string photoKey = "";
+        double[] photoLum;
+        double photoLo, photoRange;
+        double lastPhotoAnimAt = -1.0;
+        Color photoTintBg = Color.FromArgb(14, 16, 22);
+        Color photoTintAccent = Color.FromArgb(56, 64, 88);
         Bitmap frameBmp;
         int bgW, bgH; string bgTheme; bool bgScan;
 
@@ -1336,11 +1345,21 @@ namespace AsciiEyeApp
                 Text = Current.LTitle;
                 hudDirty = true;
             }
-            if (syncedTint != State.TaskbarTint || (State.TaskbarTint && (tintApplied != Current.Accent || tintLight != Current.LightBg)))
+            if (W >= 32) EnsurePhotoCache();
+            Color wantAccent = Current.Accent;
+            Color wantBg = Current.Bg;
+            bool wantLight = Current.LightBg;
+            if (photoActive)
+            {
+                wantBg = photoTintBg;
+                wantAccent = photoTintAccent;
+                wantLight = false;
+            }
+            if (syncedTint != State.TaskbarTint || (State.TaskbarTint && (tintApplied != wantAccent || tintBgApplied != wantBg || tintLight != wantLight)))
             {
                 syncedTint = State.TaskbarTint;
-                if (State.TaskbarTint) { tintApplied = Current.Accent; tintLight = Current.LightBg; TaskbarTint.Apply(Current.Accent, Current.Bg, Current.LightBg); }
-                else { tintApplied = Color.Empty; tintLight = false; TaskbarTint.Restore(); }
+                if (State.TaskbarTint) { tintApplied = wantAccent; tintBgApplied = wantBg; tintLight = wantLight; TaskbarTint.Apply(wantAccent, wantBg, wantLight); }
+                else { tintApplied = Color.Empty; tintBgApplied = Color.Empty; tintLight = false; TaskbarTint.Restore(); }
             }
             if (syncedScan != State.Scanlines) { syncedScan = State.Scanlines; BuildBackground(true); }
             if (Math.Abs(syncedEye - State.EyeSize) > 1e-6) { syncedEye = State.EyeSize; RebuildLayout(); }
@@ -1517,7 +1536,7 @@ namespace AsciiEyeApp
                 photoKey = "";
                 return;
             }
-            string key = path + "|" + Current.Id + "|" + State.Brightness.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + (State.Scanlines ? "1" : "0") + "|" + W + "x" + H + "x" + cols + "x" + rows + "x" + cellW + "x" + cellH;
+            string key = path + "|" + Current.Id + "|" + State.Brightness.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + (State.Scanlines ? "1" : "0") + "|" + (State.PhotoAnimate ? "1" : "0") + "|" + W + "x" + H + "x" + cols + "x" + rows + "x" + cellW + "x" + cellH;
             if (photoActive && photoBuf != null && photoKey == key) return;
             try
             {
@@ -1551,6 +1570,12 @@ namespace AsciiEyeApp
                     srcRect = new RectangleF(0f, (float)((ih - ch) * 0.5), iw, (float)ch);
                 }
                 double[] lum = new double[cols * rows];
+                double[] hueR = new double[24];
+                double[] hueG = new double[24];
+                double[] hueB = new double[24];
+                double[] hueW = new double[24];
+                double sumR = 0, sumG = 0, sumB = 0;
+                int sampleN = 0;
                 using (Bitmap small = new Bitmap(cols, rows, PixelFormat.Format32bppArgb))
                 {
                     using (Graphics g = Graphics.FromImage(small))
@@ -1575,6 +1600,27 @@ namespace AsciiEyeApp
                             int v = rowPx[c];
                             int B = v & 0xFF, G = (v >> 8) & 0xFF, R = (v >> 16) & 0xFF;
                             lum[r * cols + c] = (0.2126 * R + 0.7152 * G + 0.0722 * B) / 255.0;
+                            sumR += R; sumG += G; sumB += B; sampleN++;
+                            int mx = Math.Max(R, Math.Max(G, B));
+                            int mn = Math.Min(R, Math.Min(G, B));
+                            if (mx > mn)
+                            {
+                                double sat = (mx - mn) / (double)mx;
+                                double lv = (0.2126 * R + 0.7152 * G + 0.0722 * B) / 255.0;
+                                double w = sat * sat * (0.35 + lv);
+                                if (w > 0.00005)
+                                {
+                                    double delta = mx - mn;
+                                    double hue;
+                                    if (mx == R) hue = 60.0 * (((G - B) / delta) % 6.0);
+                                    else if (mx == G) hue = 60.0 * (((B - R) / delta) + 2.0);
+                                    else hue = 60.0 * (((R - G) / delta) + 4.0);
+                                    if (hue < 0) hue += 360.0;
+                                    int bin = (int)(hue / 15.0) % 24;
+                                    if (bin < 0) bin = 0; else if (bin > 23) bin = 23;
+                                    hueR[bin] += R * w; hueG[bin] += G * w; hueB[bin] += B * w; hueW[bin] += w;
+                                }
+                            }
                         }
                     }
                     small.UnlockBits(sbd);
@@ -1595,29 +1641,103 @@ namespace AsciiEyeApp
                 double lo = Math.Max(0.0, loIdx / 255.0 - 0.02);
                 double hi = Math.Min(1.0, hiIdx / 255.0 + 0.02);
                 double range = Math.Max(0.05, hi - lo);
-                Theme th = Current;
-                if (photoBuf == null || photoBuf.Length != W * H) photoBuf = new int[W * H];
-                if (bgBuf != null) Array.Copy(bgBuf, photoBuf, W * H);
-                else for (int i = 0; i < photoBuf.Length; i++) photoBuf[i] = unchecked((int)0xFF000000);
-                for (int c = 0; c < cols; c++)
+
+                int best = -1; double bestW = 0;
+                for (int i = 0; i < 24; i++) if (hueW[i] > bestW) { bestW = hueW[i]; best = i; }
+                int nSamples = Math.Max(1, sampleN);
+                double avgR = sumR / nSamples, avgG = sumG / nSamples, avgB = sumB / nSamples;
+                int tr, tg, tb;
+                if (best >= 0 && bestW > nSamples * 0.004)
                 {
-                    for (int r = 0; r < rows; r++)
-                    {
-                        double t = Clamp((lum[r * cols + c] - lo) / range, 0, 1);
-                        t = Math.Pow(t, 0.90);
-                        double ink = th.LightBg ? 1.0 - t : t;
-                        double b = ink * (0.70 + 0.30 * State.Brightness);
-                        if (b < 0.055) continue;
-                        if (b > 1) b = 1;
-                        int idx = 1 + (int)(b * (RAMP_LEN - 2));
-                        if (idx >= RAMP_LEN) idx = RAMP_LEN - 1;
-                        int lvl = (int)(b * LEVELS);
-                        if (lvl >= LEVELS) lvl = LEVELS - 1;
-                        CompositeGlyphInto(photoBuf, c, r, idx, lvl);
-                    }
+                    double cr = hueR[best] / bestW, cg = hueG[best] / bestW, cbv = hueB[best] / bestW;
+                    double mx = Math.Max(cr, Math.Max(cg, cbv)); if (mx < 1) mx = 1;
+                    double k = 60.0 / mx;
+                    tr = ClampI((int)Math.Round(cr * k), 6, 255);
+                    tg = ClampI((int)Math.Round(cg * k), 6, 255);
+                    tb = ClampI((int)Math.Round(cbv * k), 6, 255);
                 }
+                else
+                {
+                    double mx = Math.Max(avgR, Math.Max(avgG, avgB)); if (mx < 1) mx = 1;
+                    double k = 48.0 / mx;
+                    tr = ClampI((int)Math.Round(avgR * k), 6, 255);
+                    tg = ClampI((int)Math.Round(avgG * k), 6, 255);
+                    tb = ClampI((int)Math.Round(avgB * k), 6, 255);
+                }
+                photoTintBg = Color.FromArgb(tr, tg, tb);
+                photoTintAccent = Color.FromArgb(ClampI(tr * 3 + 14, 0, 255), ClampI(tg * 3 + 14, 0, 255), ClampI(tb * 3 + 14, 0, 255));
+
+                photoLum = lum;
+                photoLo = lo;
+                photoRange = range;
+                lastPhotoAnimAt = -1.0;
                 photoActive = true;
                 photoKey = key;
+                ComposePhotoFrame(0.0, false);
+            }
+        }
+
+        void ComposePhotoFrame(double tAnim, bool animated)
+        {
+            if (photoLum == null || photoLum.Length != cols * rows) return;
+            Theme th = Current;
+            if (photoBuf == null || photoBuf.Length != W * H) photoBuf = new int[W * H];
+            if (bgBuf != null) Array.Copy(bgBuf, photoBuf, W * H);
+            else for (int i = 0; i < photoBuf.Length; i++) photoBuf[i] = unchecked((int)0xFF000000);
+            double bright = 0.70 + 0.30 * State.Brightness;
+            int maxIdx = RAMP_LEN - 1;
+            for (int c = 0; c < cols; c++)
+            {
+                for (int r = 0; r < rows; r++)
+                {
+                    double t;
+                    int wob = 0;
+                    if (animated)
+                    {
+                        double ax = cols > 1 ? c / (double)(cols - 1) : 0.5;
+                        double ay = rows > 1 ? r / (double)(rows - 1) : 0.5;
+                        double sx = c + 1.15 * Math.Sin(ay * 11.0 + tAnim * 1.7) * Math.Cos(ax * 4.0 - tAnim * 0.8);
+                        double sy = r + 0.85 * Math.Cos(ax * 9.0 - tAnim * 1.3) * Math.Sin(ay * 5.0 + tAnim * 0.6);
+                        if (sx < 0) sx = 0; else if (sx > cols - 1) sx = cols - 1;
+                        if (sy < 0) sy = 0; else if (sy > rows - 1) sy = rows - 1;
+                        int x0 = (int)sx, y0 = (int)sy;
+                        int x1 = x0 + 1 < cols ? x0 + 1 : x0;
+                        int y1 = y0 + 1 < rows ? y0 + 1 : y0;
+                        double fx = sx - x0, fy = sy - y0;
+                        double l00 = photoLum[y0 * cols + x0], l10 = photoLum[y0 * cols + x1];
+                        double l01 = photoLum[y1 * cols + x0], l11 = photoLum[y1 * cols + x1];
+                        double sampled = (l00 * (1 - fx) + l10 * fx) * (1 - fy) + (l01 * (1 - fx) + l11 * fx) * fy;
+                        t = Clamp((sampled - photoLo) / photoRange, 0, 1);
+                        t = Math.Pow(t, 0.90);
+                        double wave = Math.Sin((ax * 9.0 + ay * 13.0) * Math.PI - tAnim * 2.1);
+                        t = Clamp(t + 0.060 * wave * (0.35 + 0.65 * t), 0, 1);
+                        double hsh = noise[r * cols + c];
+                        double ph = hsh * 41.0 + c * 0.13 + r * 0.17;
+                        int amp = hsh < 0.35 ? 0 : (hsh < 0.80 ? 1 : 2);
+                        wob = (int)Math.Round(Math.Sin(tAnim * 1.9 + ph) * amp * (0.35 + 0.65 * t));
+                        double spark = Math.Pow(0.5 + 0.5 * Math.Sin(tAnim * 2.7 + hsh * 55.0 + c * 0.31 + r * 0.23), 14.0);
+                        t = Clamp(t + spark * 0.10 * t, 0, 1);
+                    }
+                    else
+                    {
+                        t = Clamp((photoLum[r * cols + c] - photoLo) / photoRange, 0, 1);
+                        t = Math.Pow(t, 0.90);
+                    }
+                    double ink = th.LightBg ? 1.0 - t : t;
+                    double b = ink * bright;
+                    if (b < 0.055) continue;
+                    if (b > 1) b = 1;
+                    int idx = 1 + (int)(b * (RAMP_LEN - 2));
+                    if (animated)
+                    {
+                        idx += wob;
+                        if (idx < 1) idx = 1; else if (idx > maxIdx) idx = maxIdx;
+                    }
+                    if (idx >= RAMP_LEN) idx = RAMP_LEN - 1;
+                    int lvl = (int)(b * LEVELS);
+                    if (lvl >= LEVELS) lvl = LEVELS - 1;
+                    CompositeGlyphInto(photoBuf, c, r, idx, lvl);
+                }
             }
         }
 
@@ -1627,6 +1747,14 @@ namespace AsciiEyeApp
             EnsurePhotoCache();
             if (photoActive && photoBuf != null)
             {
+                if (State.PhotoAnimate && !State.Paused && photoLum != null)
+                {
+                    if (lastPhotoAnimAt < 0 || clock - lastPhotoAnimAt >= 0.05)
+                    {
+                        lastPhotoAnimAt = clock;
+                        ComposePhotoFrame(clock, true);
+                    }
+                }
                 Array.Copy(photoBuf, frameBuf, W * H);
             }
             else
