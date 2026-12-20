@@ -359,6 +359,7 @@ namespace AsciiEyeApp
         public static bool FollowMouse = true;
         public static bool TaskbarTint = true;
         public static double GazeRange = 1.0;
+        public static string PhotoPath = "";
         public static bool WallpaperMode = true;
         public static bool English = false;
         public const string Author = "HakkiMura";
@@ -394,6 +395,7 @@ namespace AsciiEyeApp
                     else if (k == "irisize") { double d; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) IrisSize = Math.Max(0.7, Math.Min(1.5, d)); }
                     else if (k == "follow") FollowMouse = v != "0";
                     else if (k == "taskbar") TaskbarTint = v != "0";
+                    else if (k == "photo") PhotoPath = v;
                     else if (k == "gaze") { double d; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) GazeRange = Math.Max(0.5, Math.Min(1.6, d)); }
                     else if (k == "brightness") { double d; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) Brightness = Math.Max(0.6, Math.Min(1.5, d)); }
                     else if (k == "tilt") { double d; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) TiltDeg = Math.Max(0, Math.Min(20, d)); }
@@ -431,6 +433,7 @@ namespace AsciiEyeApp
                     "fps=" + Fps,
                     "smooth=" + Smooth.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     "blink=" + BlinkIntensity.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "photo=" + PhotoPath,
                     "lang=" + (English ? "en" : "ru")
                 });
             }
@@ -466,6 +469,7 @@ namespace AsciiEyeApp
                 }
                 else if (a == "--window" || a == "--preview") forceWindow = true;
                 else if (a == "--fullscreen") forceWindow = true;
+                else if (a == "--photo" && i + 1 < args.Length) State.PhotoPath = args[++i];
             }
             State.WallpaperMode = !forceWindow;
             EyeContext ctx = new EyeContext();
@@ -730,6 +734,9 @@ namespace AsciiEyeApp
         Color[] lut = new Color[256];
         int[] bgBuf;
         int[] frameBuf;
+        int[] photoBuf;
+        bool photoActive;
+        string photoKey = "";
         Bitmap frameBmp;
         int bgW, bgH; string bgTheme; bool bgScan;
 
@@ -1110,12 +1117,16 @@ namespace AsciiEyeApp
 
         void CompositeGlyph(int col, int row, int charIdx, int lvl)
         {
+            CompositeGlyphInto(frameBuf, col, row, charIdx, lvl);
+        }
+
+        void CompositeGlyphInto(int[] fb, int col, int row, int charIdx, int lvl)
+        {
             int dx = offX + col * cellW, dy = offY + row * cellH;
             if (dx < 0 || dy < 0 || dx + cellW > W || dy + cellH > H) return;
             if (lvl < 0) lvl = 0; else if (lvl >= LEVELS) lvl = LEVELS - 1;
             if (charIdx < 1) charIdx = 1; else if (charIdx >= RAMP_LEN) charIdx = RAMP_LEN - 1;
             int sx = charIdx * cellW, sy = lvl * cellH;
-            int[] fb = frameBuf;
             int[] ap = atlasPix;
             int aw = atlasW;
             for (int yy = 0; yy < cellH; yy++)
@@ -1497,12 +1508,133 @@ namespace AsciiEyeApp
             }
         }
 
+        void EnsurePhotoCache()
+        {
+            string path = State.PhotoPath;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            {
+                photoActive = false;
+                photoKey = "";
+                return;
+            }
+            string key = path + "|" + Current.Id + "|" + State.Brightness.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + (State.Scanlines ? "1" : "0") + "|" + W + "x" + H + "x" + cols + "x" + rows + "x" + cellW + "x" + cellH;
+            if (photoActive && photoBuf != null && photoKey == key) return;
+            try
+            {
+                BuildPhotoCache(path, key);
+            }
+            catch
+            {
+                photoActive = false;
+                photoKey = "";
+            }
+        }
+
+        void BuildPhotoCache(string path, string key)
+        {
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (Image img = Image.FromStream(fs, false, true))
+            {
+                int iw = img.Width, ih = img.Height;
+                if (iw <= 0 || ih <= 0) { photoActive = false; return; }
+                double targetAspect = W / (double)H;
+                double srcAspect = iw / (double)ih;
+                RectangleF srcRect;
+                if (srcAspect > targetAspect)
+                {
+                    double cw = ih * targetAspect;
+                    srcRect = new RectangleF((float)((iw - cw) * 0.5), 0f, (float)cw, ih);
+                }
+                else
+                {
+                    double ch = iw / targetAspect;
+                    srcRect = new RectangleF(0f, (float)((ih - ch) * 0.5), iw, (float)ch);
+                }
+                double[] lum = new double[cols * rows];
+                using (Bitmap small = new Bitmap(cols, rows, PixelFormat.Format32bppArgb))
+                {
+                    using (Graphics g = Graphics.FromImage(small))
+                    {
+                        g.Clear(Color.Black);
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        g.SmoothingMode = SmoothingMode.HighQuality;
+                        using (ImageAttributes ia = new ImageAttributes())
+                        {
+                            ia.SetWrapMode(WrapMode.TileFlipXY);
+                            g.DrawImage(img, new Rectangle(0, 0, cols, rows), srcRect.X, srcRect.Y, srcRect.Width, srcRect.Height, GraphicsUnit.Pixel, ia);
+                        }
+                    }
+                    BitmapData sbd = small.LockBits(new Rectangle(0, 0, cols, rows), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                    int[] rowPx = new int[cols];
+                    for (int r = 0; r < rows; r++)
+                    {
+                        Marshal.Copy(IntPtr.Add(sbd.Scan0, r * sbd.Stride), rowPx, 0, cols);
+                        for (int c = 0; c < cols; c++)
+                        {
+                            int v = rowPx[c];
+                            int B = v & 0xFF, G = (v >> 8) & 0xFF, R = (v >> 16) & 0xFF;
+                            lum[r * cols + c] = (0.2126 * R + 0.7152 * G + 0.0722 * B) / 255.0;
+                        }
+                    }
+                    small.UnlockBits(sbd);
+                }
+                int[] hist = new int[256];
+                for (int i = 0; i < lum.Length; i++)
+                {
+                    int bin = (int)(lum[i] * 255.0);
+                    if (bin < 0) bin = 0; else if (bin > 255) bin = 255;
+                    hist[bin]++;
+                }
+                int total = Math.Max(1, lum.Length);
+                int loIdx = 0, hiIdx = 255, acc = 0;
+                for (int i = 0; i < 256; i++) { acc += hist[i]; if (acc >= total / 100) { loIdx = i; break; } }
+                acc = 0;
+                for (int i = 255; i >= 0; i--) { acc += hist[i]; if (acc >= total / 100) { hiIdx = i; break; } }
+                if (hiIdx - loIdx < 12) { loIdx = 0; hiIdx = 255; }
+                double lo = Math.Max(0.0, loIdx / 255.0 - 0.02);
+                double hi = Math.Min(1.0, hiIdx / 255.0 + 0.02);
+                double range = Math.Max(0.05, hi - lo);
+                Theme th = Current;
+                if (photoBuf == null || photoBuf.Length != W * H) photoBuf = new int[W * H];
+                if (bgBuf != null) Array.Copy(bgBuf, photoBuf, W * H);
+                else for (int i = 0; i < photoBuf.Length; i++) photoBuf[i] = unchecked((int)0xFF000000);
+                for (int c = 0; c < cols; c++)
+                {
+                    for (int r = 0; r < rows; r++)
+                    {
+                        double t = Clamp((lum[r * cols + c] - lo) / range, 0, 1);
+                        t = Math.Pow(t, 0.90);
+                        double ink = th.LightBg ? 1.0 - t : t;
+                        double b = ink * (0.70 + 0.30 * State.Brightness);
+                        if (b < 0.055) continue;
+                        if (b > 1) b = 1;
+                        int idx = 1 + (int)(b * (RAMP_LEN - 2));
+                        if (idx >= RAMP_LEN) idx = RAMP_LEN - 1;
+                        int lvl = (int)(b * LEVELS);
+                        if (lvl >= LEVELS) lvl = LEVELS - 1;
+                        CompositeGlyphInto(photoBuf, c, r, idx, lvl);
+                    }
+                }
+                photoActive = true;
+                photoKey = key;
+            }
+        }
+
         void RenderFrame()
         {
             if (frameBuf == null || bgBuf == null || atlasPix == null) return;
-            Array.Copy(bgBuf, frameBuf, W * H);
-            if (State.Particles && stars.Length > 0) DrawStarsBuffer();
-            DrawEyeBuffer();
+            EnsurePhotoCache();
+            if (photoActive && photoBuf != null)
+            {
+                Array.Copy(photoBuf, frameBuf, W * H);
+            }
+            else
+            {
+                Array.Copy(bgBuf, frameBuf, W * H);
+                if (State.Particles && stars.Length > 0) DrawStarsBuffer();
+                DrawEyeBuffer();
+            }
 
             BitmapData bd = frameBmp.LockBits(new Rectangle(0, 0, W, H), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
             if (bd.Stride == W * 4) Marshal.Copy(frameBuf, 0, bd.Scan0, W * H);
@@ -2105,13 +2237,16 @@ namespace AsciiEyeApp
             g.TextRenderingHint = TextRenderingHint.AntiAlias;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Theme th = Current;
-            if (th.Matrix) DrawMatrix(g);
-            if (th.Hearts) DrawHearts(g);
-            if (th.Embers) DrawEmbers(g);
-            DrawBurst(g);
-            EnsureHudCache();
-            if (hudCache != null) g.DrawImageUnscaled(hudCache, 0, 0);
-            DrawStatus(g);
+            if (!(photoActive && photoBuf != null))
+            {
+                if (th.Matrix) DrawMatrix(g);
+                if (th.Hearts) DrawHearts(g);
+                if (th.Embers) DrawEmbers(g);
+                DrawBurst(g);
+                EnsureHudCache();
+                if (hudCache != null) g.DrawImageUnscaled(hudCache, 0, 0);
+                DrawStatus(g);
+            }
             if (panelOpen) DrawSetup(g);
         }
 
