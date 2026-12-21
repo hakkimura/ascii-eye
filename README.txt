@@ -14,14 +14,15 @@ Tray icon (black eye; if hidden, click the ^ arrow near the clock):
   • right-click — Settings… / Exit.
 The settings window has a fixed compact size (880×510); changes apply instantly. At the bottom left of the Eye tab is "Put Eye on Wallpaper": returns the eye from a photo wallpaper (the photo stays in the gallery); Exit is on the right. On the My Wallpapers tab, the bottom-left button is "Set as Wallpaper".
 
-MY WALLPAPERS TAB — PHOTO WALLPAPERS FROM ANY PHOTOS YOU ADD:
-  • "Upload Photo" — choose JPG/PNG/BMP/GIF: the photo is copied into the saved library and selected in the wheel; to put it on the wallpaper, press "Set as Wallpaper" at the bottom left;
-  • "Put Eye on Wallpaper" — return to the regular eye (the photo stays in the gallery);
+MY WALLPAPERS TAB — PHOTO AND GIF WALLPAPERS FROM ANY PICTURES YOU ADD:
+  • "Upload Photo / GIF" — choose JPG/PNG/BMP/TIFF or animated GIF: the file is copied into the saved library and selected in the wheel; to put it on the wallpaper, press "Set as Wallpaper" at the bottom left;
+  • "Put Eye on Wallpaper" — return to the regular eye (the picture stays in the gallery);
   • photo wallpapers have their own "Photo density" and "Photo brightness" sliders — they do not change the eye settings; character density for both the eye and photo wallpapers ranges from 80% to 400%;
-  • "Photo animation" checkbox — ASCII characters change in place without swaying or shifting the image; when unchecked, the photo is completely static;
+  • animated GIF: every frame is decoded and converted to ASCII and played in a loop using the GIF's own frame delays; photo theme, custom color and "From Photo" colors apply to every frame; very long or heavy GIFs are capped (up to 160 frames, 64 MB frame cache, work budget) with even frame subsampling so the original loop timing is kept;
+  • "Animate photo / GIF" checkbox — for a static photo ASCII characters change in place without swaying; for a GIF it plays the frames (no glyph wobble); when unchecked (or Pause is on), the wallpaper freezes on the current frame;
   • "Photo wallpaper theme": all 8 eye themes as separate buttons — the selected palette applies only to the photo wallpaper and does not change the eye theme (eye and photo themes are stored separately); "Custom Color" opens the built-in dark color picker (hue, saturation and brightness sliders, HEX and RGB) without standard "custom colors" boxes; the color applies to the photo wallpaper in real time, and Cancel restores the previous color; "From Photo" colors every ASCII symbol with the actual color of the corresponding source pixel; shadows stay dark and neutral like the original, without a green/olive tint; neighboring cells are softly blended with edge preservation, details are enhanced, and contrast adapts automatically to each photo; glyphs use 32 brightness levels for smoother transitions; the same processing applies to all saved and newly uploaded photos;
   • "Saved wallpapers": a 3-column thumbnail wheel — scroll with the mouse wheel, click to select a photo (double-click also only selects); there is no separate "Apply" button — put the selected photo on the wallpaper with "Set as Wallpaper" at the bottom left; the full-width "Gallery…" button opens a window with all saved photos, a large preview, apply and delete buttons;
-  • the active photo path, animation choice and photo settings are saved in config.ini and restored on the next launch; photos are fitted to the screen while preserving aspect ratio.
+  • the active photo/GIF path, animation choice and photo settings are saved in config.ini and restored on the next launch; pictures are fitted to the screen while preserving aspect ratio.
 
 Interface language: in the top-right corner of the settings window, the RU / ENG buttons switch the settings window, tray menu and HUD between Russian and English (the choice is saved in config.ini).
 

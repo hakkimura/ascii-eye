@@ -1154,6 +1154,65 @@ namespace AsciiEyeApp
         bool photoCustomValid;
         bool photoCustomFromPhoto;
         int photoCustomArgbCache;
+        const int MaxGifFrames = 160;
+        const long GifFrameMemoryBudget = 64L * 1024 * 1024;
+        const long GifWorkBudget = 5000000L;
+        sealed class PhotoFrameData
+        {
+            public byte[] Idx;
+            public byte[] Lvl;
+            public int[] Color;
+            public int[] List;
+            public int Count;
+            public double Delay;
+        }
+        sealed class PhotoFrameStats
+        {
+            public readonly int[] LumHist = new int[256];
+            public readonly int[] MxHist = new int[256];
+            public readonly double[] HueR = new double[24], HueG = new double[24], HueB = new double[24], HueW = new double[24];
+            public double SumR, SumG, SumB, BrightR, BrightG, BrightB, DarkR, DarkG, DarkB;
+            public int BrightN, DarkN, SampleN;
+            public void Add(int[] rgb)
+            {
+                for (int i = 0; i < rgb.Length; i++)
+                {
+                    int v = rgb[i];
+                    int R = (v >> 16) & 255, G = (v >> 8) & 255, B = v & 255;
+                    double lv = (0.2126 * R + 0.7152 * G + 0.0722 * B) / 255.0;
+                    int bin = (int)(lv * 255.0);
+                    if (bin < 0) bin = 0; else if (bin > 255) bin = 255;
+                    LumHist[bin]++;
+                    int mx = Math.Max(R, Math.Max(G, B));
+                    int mn = Math.Min(R, Math.Min(G, B));
+                    MxHist[mx]++;
+                    SumR += R; SumG += G; SumB += B; SampleN++;
+                    if (lv > 0.62) { BrightR += R; BrightG += G; BrightB += B; BrightN++; }
+                    if (lv < 0.16) { DarkR += R; DarkG += G; DarkB += B; DarkN++; }
+                    if (mx > mn)
+                    {
+                        double sat = (mx - mn) / (double)mx;
+                        double w = sat * sat * lv;
+                        if (w > 0.00005)
+                        {
+                            double delta = mx - mn;
+                            double hue;
+                            if (mx == R) hue = 60.0 * (((G - B) / delta) % 6.0);
+                            else if (mx == G) hue = 60.0 * (((B - R) / delta) + 2.0);
+                            else hue = 60.0 * (((R - G) / delta) + 4.0);
+                            if (hue < 0) hue += 360.0;
+                            int hb = (int)(hue / 15.0) % 24;
+                            if (hb < 0) hb = 0; else if (hb > 23) hb = 23;
+                            HueR[hb] += R * w; HueG[hb] += G * w; HueB[hb] += B * w; HueW[hb] += w;
+                        }
+                    }
+                }
+            }
+        }
+        PhotoFrameData[] photoFrames;
+        int photoFrameIndex;
+        double photoFrameElapsed;
+        bool photoIsGif;
         Bitmap frameBmp;
         int[] currentFrame;
         bool directPresent = true;
@@ -2333,6 +2392,10 @@ namespace AsciiEyeApp
             photoCellIdx = null;
             photoCellLvl = null;
             photoPixelColors = false;
+            photoFrames = null;
+            photoFrameIndex = 0;
+            photoFrameElapsed = 0;
+            photoIsGif = false;
             photoCustomTheme = null;
             photoCustomValid = false;
             photoAnimPh1 = null; photoAnimSp1 = null; photoAnimPh2 = null; photoAnimSp2 = null; photoAnimAmp = null;
@@ -2395,6 +2458,17 @@ namespace AsciiEyeApp
                     double ch = iw / targetAspect;
                     srcRect = new RectangleF(0f, (float)((ih - ch) * 0.5), iw, (float)ch);
                 }
+                int gifFrameCount;
+                double[] gifDelays;
+                if (TryReadGifFrames(img, out gifFrameCount, out gifDelays))
+                {
+                    BuildAnimatedPhotoCache(img, gifFrameCount, gifDelays, srcRect);
+                    return;
+                }
+                photoFrames = null;
+                photoIsGif = false;
+                photoFrameIndex = 0;
+                photoFrameElapsed = 0;
                 double[] lum = new double[cols * rows];
                 int[] rgb = new int[cols * rows];
                 int[] mxHist = new int[256];
@@ -2642,6 +2716,337 @@ namespace AsciiEyeApp
             }
         }
 
+        bool TryReadGifFrames(Image img, out int frameCount, out double[] delays)
+        {
+            frameCount = 1;
+            delays = null;
+            try
+            {
+                Guid timeGuid = FrameDimension.Time.Guid;
+                bool hasTime = false;
+                Guid[] dims = img.FrameDimensionsList;
+                if (dims != null)
+                {
+                    for (int i = 0; i < dims.Length; i++) if (dims[i] == timeGuid) { hasTime = true; break; }
+                }
+                if (!hasTime) return false;
+                int n = img.GetFrameCount(FrameDimension.Time);
+                if (n <= 1) return false;
+                double[] d = new double[n];
+                for (int i = 0; i < n; i++) d[i] = 0.1;
+                try
+                {
+                    PropertyItem pi = img.GetPropertyItem(0x5100);
+                    if (pi != null && pi.Value != null)
+                    {
+                        int m = Math.Min(n, pi.Value.Length / 4);
+                        for (int i = 0; i < m; i++)
+                        {
+                            int v = BitConverter.ToInt32(pi.Value, i * 4);
+                            double sec = v <= 0 ? 0.1 : v / 100.0;
+                            if (sec < 0.02) sec = 0.02; else if (sec > 8.0) sec = 8.0;
+                            d[i] = sec;
+                        }
+                    }
+                }
+                catch { }
+                frameCount = n;
+                delays = d;
+                return true;
+            }
+            catch { frameCount = 1; delays = null; return false; }
+        }
+
+        int[] SamplePhotoFrame(Image img, RectangleF srcRect)
+        {
+            int cellCount = cols * rows;
+            int[] raw = new int[cellCount];
+            using (Bitmap small = new Bitmap(cols, rows, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(small))
+                {
+                    g.Clear(Color.Black);
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    g.SmoothingMode = SmoothingMode.HighQuality;
+                    using (ImageAttributes ia = new ImageAttributes())
+                    {
+                        ia.SetWrapMode(WrapMode.TileFlipXY);
+                        g.DrawImage(img, new Rectangle(0, 0, cols, rows), srcRect.X, srcRect.Y, srcRect.Width, srcRect.Height, GraphicsUnit.Pixel, ia);
+                    }
+                }
+                BitmapData sbd = small.LockBits(new Rectangle(0, 0, cols, rows), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                int[] rowPx = new int[cols];
+                for (int r = 0; r < rows; r++)
+                {
+                    Marshal.Copy(IntPtr.Add(sbd.Scan0, r * sbd.Stride), rowPx, 0, cols);
+                    for (int c = 0; c < cols; c++) raw[r * cols + c] = rowPx[c] & 0x00FFFFFF;
+                }
+                small.UnlockBits(sbd);
+            }
+            int[] detail = new int[cellCount];
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    int idx = r * cols + c;
+                    int center = raw[idx];
+                    int cr = (center >> 16) & 255, cg = (center >> 8) & 255, cb = center & 255;
+                    double sr = 0, sg = 0, sb = 0, sw = 0;
+                    for (int dr = -1; dr <= 1; dr++)
+                    {
+                        int rn = r + dr; if (rn < 0) rn = 0; else if (rn >= rows) rn = rows - 1;
+                        for (int dc = -1; dc <= 1; dc++)
+                        {
+                            int cn = c + dc; if (cn < 0) cn = 0; else if (cn >= cols) cn = cols - 1;
+                            int sv = raw[rn * cols + cn];
+                            int nR = (sv >> 16) & 255, nG = (sv >> 8) & 255, nB = sv & 255;
+                            double w;
+                            if (dr == 0 && dc == 0) w = 8.0;
+                            else
+                            {
+                                int diff = Math.Abs(nR - cr) + Math.Abs(nG - cg) + Math.Abs(nB - cb);
+                                w = Math.Max(0.05, 1.0 - diff / 160.0);
+                            }
+                            sr += nR * w; sg += nG * w; sb += nB * w; sw += w;
+                        }
+                    }
+                    int smR = (int)Math.Round(sr / sw), smG = (int)Math.Round(sg / sw), smB = (int)Math.Round(sb / sw);
+                    int fr = ClampI((int)Math.Round(smR + (cr - smR) * 0.45), 0, 255);
+                    int fg = ClampI((int)Math.Round(smG + (cg - smG) * 0.45), 0, 255);
+                    int fb = ClampI((int)Math.Round(smB + (cb - smB) * 0.45), 0, 255);
+                    detail[idx] = (fr << 16) | (fg << 8) | fb;
+                }
+            }
+            return detail;
+        }
+
+        PhotoFrameData BuildAnimationFrameData(int[] rgb, bool pixelColors, Theme th, double lo, double range, double bright)
+        {
+            int cellCount = cols * rows;
+            int[] cellColor = pixelColors ? new int[cellCount] : null;
+            byte[] cellIdx = new byte[cellCount];
+            byte[] cellLvl = new byte[cellCount];
+            int[] cellList = new int[cellCount];
+            int activeCount = 0;
+            for (int i = 0; i < cellCount; i++)
+            {
+                double b;
+                int packedColor = 0;
+                int sv = rgb[i];
+                int cr = (sv >> 16) & 255, cg = (sv >> 8) & 255, cb = sv & 255;
+                if (pixelColors)
+                {
+                    int mx = Math.Max(cr, Math.Max(cg, cb));
+                    if (mx <= 5) continue;
+                    double t = Clamp((mx / 255.0 - photoMxLo) / photoMxRange, 0, 1);
+                    double tv = Math.Pow(t, 0.72);
+                    b = (0.05 + 0.95 * tv) * bright;
+                    if (b < 0.04) continue;
+                    if (b > 1) b = 1;
+                    Color cc = PhotoPixelColor(cr, cg, cb);
+                    if (cc.R == 0 && cc.G == 0 && cc.B == 0) continue;
+                    packedColor = (cc.R << 16) | (cc.G << 8) | cc.B;
+                }
+                else
+                {
+                    double lv = (0.2126 * cr + 0.7152 * cg + 0.0722 * cb) / 255.0;
+                    double t = Clamp((lv - lo) / range, 0, 1);
+                    t = Math.Pow(t, 0.90);
+                    double ink = th.LightBg ? 1.0 - t : t;
+                    b = ink * bright;
+                    if (b < 0.055) continue;
+                    if (b > 1) b = 1;
+                }
+                int idx = 1 + (int)(b * (RAMP_LEN - 2));
+                if (idx < 1) idx = 1; else if (idx >= RAMP_LEN) idx = RAMP_LEN - 1;
+                int lvl = (int)(b * LEVELS);
+                if (lvl >= LEVELS) lvl = LEVELS - 1;
+                cellIdx[i] = (byte)idx;
+                cellLvl[i] = (byte)lvl;
+                if (pixelColors) cellColor[i] = packedColor;
+                cellList[activeCount++] = i;
+            }
+            PhotoFrameData fd = new PhotoFrameData();
+            fd.Idx = cellIdx;
+            fd.Lvl = cellLvl;
+            fd.Color = cellColor;
+            fd.List = cellList;
+            fd.Count = activeCount;
+            fd.Delay = 0.1;
+            return fd;
+        }
+
+        void BuildAnimatedPhotoCache(Image img, int frameCount, double[] frameDelays, RectangleF srcRect)
+        {
+            int totalCells = Math.Max(1, cols * rows);
+            long perFrameBytes = Math.Max(64L, (long)totalCells * 10L);
+            int memCap = (int)Math.Max(1L, GifFrameMemoryBudget / perFrameBytes);
+            int workCap = (int)Math.Max(1L, GifWorkBudget / (long)totalCells);
+            int take = Math.Min(MaxGifFrames, Math.Min(memCap, workCap));
+            if (take < 1) take = 1;
+            if (take > frameCount) take = frameCount;
+            int[] srcIndex = new int[take];
+            double[] outDelays = new double[take];
+            for (int i = 0; i < take; i++)
+            {
+                int s = (int)((long)i * frameCount / take);
+                int next = (i == take - 1) ? frameCount : (int)((long)(i + 1) * frameCount / take);
+                if (next <= s) next = s + 1;
+                srcIndex[i] = s;
+                double d = 0;
+                for (int k = s; k < next && k < frameCount; k++) d += frameDelays[k];
+                outDelays[i] = d < 0.02 ? 0.02 : d;
+            }
+            if (take > 0) srcIndex[0] = 0;
+
+            List<int[]> sampled = new List<int[]>(take);
+            PhotoFrameStats stats = new PhotoFrameStats();
+            for (int i = 0; i < take; i++)
+            {
+                img.SelectActiveFrame(FrameDimension.Time, srcIndex[i]);
+                int[] frameRgb = SamplePhotoFrame(img, srcRect);
+                sampled.Add(frameRgb);
+                stats.Add(frameRgb);
+            }
+
+            int total = Math.Max(1, stats.SampleN);
+            int loIdx = 0, hiIdx = 255, acc = 0;
+            for (int i = 0; i < 256; i++) { acc += stats.LumHist[i]; if (acc >= total / 100) { loIdx = i; break; } }
+            acc = 0;
+            for (int i = 255; i >= 0; i--) { acc += stats.LumHist[i]; if (acc >= total / 100) { hiIdx = i; break; } }
+            if (hiIdx - loIdx < 12) { loIdx = 0; hiIdx = 255; }
+            double lo = Math.Max(0.0, loIdx / 255.0 - 0.02);
+            double hi = Math.Min(1.0, hiIdx / 255.0 + 0.02);
+            double range = Math.Max(0.05, hi - lo);
+            int hiMx = 255, loMx = 0, mxAcc = 0;
+            for (int i = 0; i < 256; i++) { mxAcc += stats.MxHist[i]; if (mxAcc >= total / 100) { loMx = i; break; } }
+            mxAcc = 0;
+            for (int i = 255; i >= 0; i--) { mxAcc += stats.MxHist[i]; if (mxAcc >= total / 100) { hiMx = i; break; } }
+            if (hiMx - loMx < 16) { loMx = 0; hiMx = 255; }
+            photoMxLo = Math.Max(0.0, loMx / 255.0 - 0.01);
+            photoMxRange = Math.Max(0.08, (hiMx - loMx) / 255.0 + 0.02);
+
+            int best = -1; double bestW = 0;
+            for (int i = 0; i < 24; i++) if (stats.HueW[i] > bestW) { bestW = stats.HueW[i]; best = i; }
+            int nSamples = Math.Max(1, stats.SampleN);
+            double avgR = stats.SumR / nSamples, avgG = stats.SumG / nSamples, avgB = stats.SumB / nSamples;
+            Color autoAccent;
+            if (best >= 0 && bestW > nSamples * 0.0008)
+                autoAccent = VividColor(stats.HueR[best] / bestW, stats.HueG[best] / bestW, stats.HueB[best] / bestW, 225.0, 1.55);
+            else
+            {
+                double mxa = Math.Max(avgR, Math.Max(avgG, avgB)); if (mxa < 1) mxa = 1;
+                double ka = 200.0 / mxa;
+                autoAccent = Color.FromArgb(ClampI((int)Math.Round(avgR * ka), 0, 255), ClampI((int)Math.Round(avgG * ka), 0, 255), ClampI((int)Math.Round(avgB * ka), 0, 255));
+            }
+            Color autoLight;
+            if (stats.BrightN > 10)
+            {
+                double br = stats.BrightR / stats.BrightN, bg = stats.BrightG / stats.BrightN, bb2 = stats.BrightB / stats.BrightN;
+                double mxb = Math.Max(br, Math.Max(bg, bb2)); if (mxb < 1) mxb = 1;
+                double kb = 235.0 / mxb;
+                Color brightAvg = Color.FromArgb(ClampI((int)Math.Round(br * kb), 0, 255), ClampI((int)Math.Round(bg * kb), 0, 255), ClampI((int)Math.Round(bb2 * kb), 0, 255));
+                autoLight = MixColor(brightAvg, Color.White, 0.30);
+            }
+            else autoLight = MixColor(autoAccent, Color.White, 0.72);
+            Color autoDark;
+            if (stats.DarkN > 10)
+            {
+                double dr2 = stats.DarkR / stats.DarkN, dg2 = stats.DarkG / stats.DarkN, db2 = stats.DarkB / stats.DarkN;
+                double mxd = Math.Max(dr2, Math.Max(dg2, db2)); if (mxd < 1) mxd = 1;
+                double kd = 22.0 / mxd;
+                Color darkAvg = Color.FromArgb(ClampI((int)Math.Round(dr2 * kd), 0, 255), ClampI((int)Math.Round(dg2 * kd), 0, 255), ClampI((int)Math.Round(db2 * kd), 0, 255));
+                autoDark = MixColor(darkAvg, autoAccent, 0.10);
+            }
+            else autoDark = MixColor(autoAccent, Color.Black, 0.86);
+            State.PhotoAutoAccentArgb = autoAccent.ToArgb();
+            photoAutoAccent = autoAccent;
+            photoAutoLight = autoLight;
+            photoAutoDark = autoDark;
+            photoActive = true;
+            photoCustomValid = false;
+            EnsurePhotoCustomTheme();
+            Theme th = Current;
+            bool pixelColors = State.PhotoCustomColor && State.PhotoCustomArgb == 0;
+            double bright = 0.70 + 0.30 * State.PhotoBrightness;
+            PhotoFrameData[] frames = new PhotoFrameData[take];
+            for (int i = 0; i < take; i++)
+            {
+                frames[i] = BuildAnimationFrameData(sampled[i], pixelColors, th, lo, range, bright);
+                frames[i].Delay = outDelays[i] > 0 ? outDelays[i] : 0.1;
+            }
+            sampled.Clear();
+            sampled = null;
+
+            int cellCount = cols * rows;
+            byte[] animAmp = new byte[cellCount];
+            float[] animPh1 = new float[cellCount], animSp1 = new float[cellCount], animPh2 = new float[cellCount], animSp2 = new float[cellCount];
+            for (int c = 0; c < cols; c++)
+            {
+                for (int r = 0; r < rows; r++)
+                {
+                    int cell = r * cols + c;
+                    double hsh = noise[cell];
+                    int amp = hsh < 0.15 ? 0 : (hsh < 0.78 ? 1 : 2);
+                    animAmp[cell] = (byte)amp;
+                    if (amp > 0)
+                    {
+                        double ph = hsh * 41.0 + c * 0.13 + r * 0.17;
+                        animPh1[cell] = (float)ph;
+                        animSp1[cell] = (float)(1.6 + hsh * 1.5);
+                        animPh2[cell] = (float)(ph * 1.7);
+                        animSp2[cell] = (float)(3.0 + hsh * 1.1);
+                    }
+                }
+            }
+            photoFrames = frames;
+            photoIsGif = frames.Length > 1;
+            photoFrameIndex = 0;
+            photoFrameElapsed = 0;
+            photoCellDst = cellDst;
+            photoAnimAmp = animAmp;
+            photoAnimPh1 = animPh1; photoAnimSp1 = animSp1; photoAnimPh2 = animPh2; photoAnimSp2 = animSp2;
+            photoPixelColors = pixelColors;
+            ApplyPhotoFrame(0);
+            photoNeedsCompose = true;
+            ComposePhotoFrame(0.0, false);
+            photoNeedsCompose = false;
+            needsRender = true;
+        }
+
+        void ApplyPhotoFrame(int index)
+        {
+            if (photoFrames == null || index < 0 || index >= photoFrames.Length) return;
+            PhotoFrameData f = photoFrames[index];
+            photoCellIdx = f.Idx;
+            photoCellLvl = f.Lvl;
+            photoCellColor = f.Color;
+            photoCellList = f.List;
+            photoCellCount = f.Count;
+            photoCellDst = cellDst;
+        }
+
+        void StepGifFrames(double dt)
+        {
+            if (!photoIsGif || photoFrames == null || photoFrames.Length < 2) return;
+            photoFrameElapsed += dt;
+            bool changed = false;
+            int guard = 0;
+            int n = photoFrames.Length;
+            while (guard++ < n * 2 + 4)
+            {
+                double d = photoFrames[photoFrameIndex].Delay;
+                if (d < 0.02) d = 0.02;
+                if (photoFrameElapsed < d) break;
+                photoFrameElapsed -= d;
+                photoFrameIndex++;
+                if (photoFrameIndex >= n) photoFrameIndex = 0;
+                changed = true;
+            }
+            if (changed) ApplyPhotoFrame(photoFrameIndex);
+        }
+
         void ComposePhotoFrame(double tAnim, bool animated)
         {
             if (photoCellIdx == null || photoCellList == null) return;
@@ -2693,7 +3098,7 @@ namespace AsciiEyeApp
                 bool animated = State.PhotoAnimate && !State.Paused;
                 if (animated)
                 {
-                    ComposePhotoFrame(clock, true);
+                    ComposePhotoFrame(clock, !photoIsGif);
                     photoNeedsCompose = false;
                 }
                 else if (photoNeedsCompose)
@@ -3548,7 +3953,7 @@ namespace AsciiEyeApp
                 g.DrawLine(dimPen, x, y, px + pw - pad, y);
                 y += 10f;
                 DrawTracked(g, th.LFoot, fSmall, softBr, x, y, 0.12f);
-                string ver = "V1.1";
+                string ver = "V1.3";
                 float fw = MeasureTracked(g, ver, fSmall, 0.12f);
                 DrawTracked(g, ver, fSmall, softBr, px + pw - pad - fw, y, 0.12f);
             }
@@ -3730,7 +4135,11 @@ namespace AsciiEyeApp
             if (photoActive && photoBuf != null && photoCellIdx != null)
             {
                 bool animated = State.PhotoAnimate && !State.Paused;
-                if (!State.Paused) clock += dt;
+                if (!State.Paused)
+                {
+                    clock += dt;
+                    if (animated && photoIsGif) StepGifFrames(dt);
+                }
                 if (animated || dirty || photoNeedsCompose)
                 {
                     RenderFrame();

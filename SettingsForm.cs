@@ -624,12 +624,12 @@ namespace AsciiEyeApp
             bPhotoFromPhoto.Text = State.T("ОТ ФОТО", "FROM PHOTO");
             bTabEye.Text = State.T("ГЛАЗ", "EYE");
             bTabPhoto.Text = State.T("МОИ ОБОИ", "MY WALLPAPERS");
-            bPhotoLoad.Text = State.T("ЗАГРУЗИТЬ ФОТО", "UPLOAD PHOTO");
+            bPhotoLoad.Text = State.T("ЗАГРУЗИТЬ ФОТО / GIF", "UPLOAD PHOTO / GIF");
             bPhotoClear.Text = State.T("УБРАТЬ С ОБОЕВ", "REMOVE FROM WALLPAPER");
-            cbPhotoAnim.Text = State.T("Анимация фото-обоев", "Animate photo wallpaper");
+            cbPhotoAnim.Text = State.T("Анимация фото / GIF", "Animate photo / GIF");
             bOpenGallery.Text = State.T("ГАЛЕРЕЯ…", "GALLERY…");
-            lPhotoHint.Text = State.T("Загруженное фото сохраняется в галерее. Выберите его и нажмите «СДЕЛАТЬ ОБОЯМИ».", "Uploaded photos are saved to the gallery. Select one and press SET AS WALLPAPER.");
-            lPhotoLookHint.Text = State.T("Эти настройки действуют только на пользовательские фото-обои и не меняют параметры глаза. Анимация меняет символы без сдвига изображения.", "These settings affect custom photo wallpaper only and do not change eye settings. Animation changes characters without moving the picture.");
+            lPhotoHint.Text = State.T("Фото и GIF сохраняются в галерее и проигрываются в ASCII. Выберите и нажмите «СДЕЛАТЬ ОБОЯМИ».", "Photos and GIFs are saved to the gallery and played in ASCII. Select one and press SET AS WALLPAPER.");
+            lPhotoLookHint.Text = State.T("Настройки действуют только на пользовательские обои. Для фото анимация меняет символы, для GIF — проигрывает кадры (снимите галочку, чтобы заморозить).", "These settings affect custom wallpaper only. For photos animation changes characters; for GIFs it plays frames (uncheck to freeze).");
             foreach (SliderRow r in sliderRows)
             {
                 if (r.Idx >= 0 && r.Idx < CapRu.Length) r.Cap.Text = State.English ? CapEn[r.Idx] : CapRu[r.Idx];
@@ -667,7 +667,7 @@ namespace AsciiEyeApp
             if (photoTab)
             {
                 lblHead.Text = State.T("МОИ ОБОИ — ASCII", "MY WALLPAPERS — ASCII");
-                lblSub.Text = State.T("Загружайте свои фото, выбирайте из сохранённых и настраивайте фото-обои", "Upload your photos, pick saved ones and tune photo wallpaper");
+                lblSub.Text = State.T("Загружайте фото и GIF-анимации, выбирайте из сохранённых и настраивайте обои", "Upload photos and animated GIFs, pick saved ones and tune wallpaper");
                 bWall.Text = State.T("СДЕЛАТЬ ОБОЯМИ", "SET AS WALLPAPER");
             }
             else
@@ -797,8 +797,8 @@ namespace AsciiEyeApp
             {
                 using (OpenFileDialog dlg = new OpenFileDialog())
                 {
-                    dlg.Title = State.T("Выберите фотографию для ASCII-обоев", "Choose a photo for ASCII wallpaper");
-                    dlg.Filter = State.T("Изображения", "Images") + "|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff|" + State.T("Все файлы", "All files") + "|*.*";
+                    dlg.Title = State.T("Выберите фото или GIF для ASCII-обоев", "Choose a photo or GIF for ASCII wallpaper");
+                    dlg.Filter = State.T("Изображения и GIF", "Images and GIF") + "|*.gif;*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff|" + State.T("Все файлы", "All files") + "|*.*";
                     dlg.Multiselect = false;
                     dlg.CheckFileExists = true;
                     dlg.RestoreDirectory = true;
@@ -970,7 +970,9 @@ namespace AsciiEyeApp
             }
             else
             {
-                lPhotoInfo.Text = State.T("На обоях: ", "Wallpaper: ") + System.IO.Path.GetFileName(photoPath);
+                string activeName = System.IO.Path.GetFileName(photoPath);
+                if (activeName.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)) activeName += " (GIF)";
+                lPhotoInfo.Text = State.T("На обоях: ", "Wallpaper: ") + activeName;
                 lPhotoInfo.ForeColor = accent;
             }
             RefreshSavedWheel();
